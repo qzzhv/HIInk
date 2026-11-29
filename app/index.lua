@@ -1,4 +1,4 @@
--- CrossFit Clock for XTEINK X4 Pro / XTOS Licorice.
+-- HIInk for XTEINK X4 Pro / XTOS Licorice.
 local clockFont=require("clock_font")
 local panelFont=require("panel_font")
 local menuType=require("menu_type")
@@ -291,7 +291,7 @@ local function drawHome(c,g,w,h)
   local m,gap=24,10
   local settingsW=landscape and 142 or 124
   local navX=w-m-settingsW-78-gap
-  fitLabel(c,g,m,20,"CrossFit Clock","large",15,nil,navX-m-gap)
+  fitLabel(c,g,m,20,"HIInk","large",15,nil,navX-m-gap)
   button(c,g,navX,13,78,48,"WOD","wods",15)
   button(c,g,w-m-settingsW,13,settingsW,48,tr("Настройки","Settings"),"settings",15)
   rect(g,m,74,w-2*m,2,15)
@@ -398,7 +398,7 @@ local function drawMenu(c,g,w,h)
   local m, gap, top = 18, 12, 88
   if page=="home" then drawHome(c,g,w,h); return end
   local wodTitle,settingsTitle="WOD",tr("Настройки","Settings")
-  local title = "CrossFit Clock"
+  local title = "HIInk"
   if page=="number" then title=tr(fieldLabels[editField][1],fieldLabels[editField][2])
   elseif page == "wods" then title = wodTitle
   elseif page == "settings" then title = settingsTitle
@@ -595,6 +595,22 @@ local function drawRoundsResult(c,g,w,h,ms,fg)
   end
 end
 
+local roundFields={[3]="emomRounds",[4]="tabRounds",[5]="stationRounds",[6]="splitRounds"}
+local function drawRoundProgress(g,w,margin,prefix,phase,fg)
+  local total=plan[roundFields[plan.mode]]
+  if not total or phase=="STOPPED" then return end
+  local current=tonumber(prefix) or (phase=="FINISH" and total or 0)
+  if plan.mode==6 and phase=="REST" then current=#splits end
+  local gap=total>15 and 2 or 4
+  local cell=math.min(23,floor((w*.44-(total-1)*gap)/total))
+  local left=w-margin-(total*cell+(total-1)*gap)
+  for i=1,total do
+    local x=left+(i-1)*(cell+gap)
+    if i<=current then rect(g,x,30,cell,12,fg)
+    else outline(g,x,30,cell,12,fg) end
+  end
+end
+
 local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local bg=(rest or stage=="paused") and 15 or 0
   local fg=15-bg
@@ -625,6 +641,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local footer=boardFooter(g,w,h,fg,bg,second,id,countable)
   local landscape=w>h
   local margin=floor(w*.044)
+  drawRoundProgress(g,w,margin,prefix,phase,fg)
   local digitHeight=math.min(footer*.45,(w-2*margin)*170/731)
   local dialY=floor(footer*(landscape and .235 or .29))
   solidDigits(g,prefix.." "..mmss(seconds),margin,dialY,w-2*margin,digitHeight,fg)
@@ -656,7 +673,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local status
   if stage=="paused" then status=tr("Пауза","Paused")
   elseif phase~="WORK" and phase~="REST" then status=phaseName(phase) end
-  if status then fitLabel(c,g,margin,18,status,"large",fg,nil,w-2*margin) end
+  if status then fitLabel(c,g,margin,18,status,"large",fg,nil,w*.49-margin) end
   local hint,detail
   if mode==1 and stage=="finished" then
     hint=tr("Кругов  ","Rounds  ")..laps

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,11 +22,15 @@ def main():
     if args.tag is not None and args.tag != expected_tag:
         parser.error(f"manifest expects {expected_tag}, received {args.tag}")
     args.output.mkdir(parents=True, exist_ok=True)
-    package = args.output / "CrossFitClock.xtapp"
-    subprocess.run([sys.executable, args.packer, ROOT / "app", "-o", package], check=True)
+    package = args.output / "HIInk.xtapp"
+    with TemporaryDirectory() as temp:
+        app = Path(temp) / "app"
+        shutil.copytree(ROOT / "app", app)
+        shutil.copyfile(ROOT / "LICENSE", app / "data/LICENSE.txt")
+        subprocess.run([sys.executable, args.packer, app, "-o", package], check=True)
     inspector = args.packer.parent / "tools/vendor/xtapp.py"
     info = json.loads(subprocess.check_output([sys.executable, inspector, "info", package, "--json"]))
-    for field in ("app_id", "entry", "version", "api"):
+    for field in ("app_id", "display_name", "entry", "version", "api"):
         if info["manifest"][field] != manifest[field]:
             raise ValueError(f"unexpected {field} in package")
     if info["header"]["total_size"] != package.stat().st_size:

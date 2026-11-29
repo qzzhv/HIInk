@@ -3,5 +3,6 @@
 /dist/
 /*.xtapp
 /CrossFitClock-*.zip
+/HIInk-*.zip
 /build/
 /.packer/

@@ -1,4 +1,4 @@
--- Run from the CrossFitClock directory with Lua 5.4+. Exercises public XTApp callbacks
+-- Run from the project root with Lua 5.4+. Exercises public XTApp callbacks
 -- on a virtual clock. Set SNAPSHOTS to a directory to record real draw commands.
 package.path="app/?.lua;"..package.path
 local source = "app/index.lua"
@@ -115,6 +115,16 @@ local function check(prefix,sec,rest,phase)
   local inverted=rest or upvalue(on_draw,"stage")=="paused"
   assert(frame[1][1]=="clear" and frame[1][2]==(inverted and 15 or 0))
 end
+local function checkRail(total,filled)
+  local cells=0
+  for _,r in ipairs(frame) do
+    if r[1]=="rect" and r[3]==30 and r[5]==12 and r[2]>c.screen.width/2 then
+      cells=cells+1
+      assert(r[6]==15-frame[1][2] and (r[7]==0)==(cells<=filled),"round progress ink")
+    end
+  end
+  assert(cells==total,"wrong round progress length")
+end
 local function checkSegments(rest)
   -- At reader resolution both fields share the same ink, baseline and cap height.
   local top,bottom={},{}
@@ -225,7 +235,7 @@ end
 
 loadApp({})
 checkDigitPlate()
-assert(not timer and key("back")==false and visible("Настройки"))
+assert(not timer and key("back")==false and visible("Настройки") and visible("HIInk"))
 draw("home")
 tap("settings")
 draw("settings")
@@ -263,34 +273,34 @@ back()
 quick(4)
 draw("setup")
 tap("primary")
-check("Pr",10,false,"GET READY")
+check("Pr",10,false,"GET READY"); checkRail(8,0)
 tap("primary"); check("Pr",10,false,"GET READY"); tap("primary")
 advance(9999); check("Pr",1,false,"GET READY")
 advance(1); check("01",20,false,"WORK")
-advance(13000); check("01",7,false,"WORK"); checkSegments(false); checkLampType(); draw("work")
-tap("primary"); check("01",7,false,"WORK"); checkSegments(false); draw("paused-work")
+advance(13000); check("01",7,false,"WORK"); checkSegments(false); checkLampType(); checkRail(8,1); draw("work")
+tap("primary"); check("01",7,false,"WORK"); checkSegments(false); checkRail(8,1); draw("paused-work")
 tap("primary"); check("01",7,false,"WORK"); checkSegments(false)
 advance(7000); check("01",10,true,"REST")
-advance(3000); check("01",7,true,"REST"); checkSegments(true); checkLampType(); draw("rest")
+advance(3000); check("01",7,true,"REST"); checkSegments(true); checkLampType(); checkRail(8,1); draw("rest")
 key("up"); assert(not timer and lease==0); checkSegments(true); draw("paused-rest")
 advance(20000); check("01",7,true,"REST")
-key("up"); advance(7000); check("02",20,false,"WORK")
+key("up"); advance(7000); check("02",20,false,"WORK"); checkRail(8,2)
 advance(209999); check("08",1,true,"REST")
-advance(1); check("En",240,false,"FINISH"); assert(not timer and lease==0)
+advance(1); check("En",240,false,"FINISH"); checkRail(8,8); assert(not timer and lease==0)
 returnHome()
 quick(3); tap("+every"); tap("primary")
 advance(10000); check("01",75,false,"WORK")
-advance(150000); check("03",75,false,"WORK")
+advance(150000); check("03",75,false,"WORK"); checkRail(10,3)
 advance(600000); check("En",750,false,"FINISH")
 returnHome()
 tap("settings"); tap("-prep"); tap("-prep"); back()
-quick(2); tap("primary"); check("UP",0,false,"WORK")
+quick(2); tap("primary"); check("UP",0,false,"WORK"); checkRail(0,0)
 advance(12123); key("up"); advance(360000)
 check("UP",12,false,"WORK"); tap("primary"); advance(900)
 tap("secondary"); check("En",13,false,"FINISH")
 tap("secondary"); tap("+cap"); tap("primary"); advance(62000); check("En",60,false,"TIME CAP")
 returnHome()
-quick(1); tap("primary"); tap("count","swipe_left"); check("00",720,false,"WORK")
+quick(1); tap("primary"); tap("count","swipe_left"); check("00",720,false,"WORK"); checkRail(0,0)
 key("down"); tap("count"); check("02",720,false,"WORK")
 assert(button("count").w==800 and button("count").h>=390)
 tap("undo"); check("01",720,false,"WORK")
@@ -341,12 +351,12 @@ for id=4,5 do
   assert(visible(id==4 and "Sumo deadlift" or "Power snatches"))
   advance(60000); check("01",60,false,"WORK")
   advance(239999); check("01",1,false,"WORK")
-  advance(1); check("01",60,true,"REST")
+  advance(1); check("01",60,true,"REST"); checkRail(3,1)
   tap("score1"); tap("digit5"); tap("saveScore")
   tap("score1"); tap("digit5")
   advance(60000); check("02",60,false,"WORK")
   assert(not button("saveScore"),"unfinished entry blocked the next station")
-  advance(360000); check("03",60,false,"WORK")
+  advance(360000); check("03",60,false,"WORK"); checkRail(3,3)
   advance(300000); check("En",1020,false,"FINISH")
   assert(visible("Points  5"))
   tap("score1"); tap("digit5"); tap("erase"); tap("digit5")
@@ -362,7 +372,7 @@ end
 wod(6); assert(visible("Barbara")); tap("primary")
 for round=1,5 do
   local prefix=string.format("%02d",round)
-  check(prefix,0,false,"WORK")
+  check(prefix,0,false,"WORK"); checkRail(5,round)
   advance(round*1000)
   check(prefix,round,false,"WORK")
   if round==1 then
@@ -372,7 +382,7 @@ for round=1,5 do
     tap("count")
   end
   if round<5 then
-    check(string.format("%02d",round+1),180,true,"REST")
+    check(string.format("%02d",round+1),180,true,"REST"); checkRail(5,round)
     advance(180000)
   end
 end
@@ -467,11 +477,16 @@ c.screen:set_orientation("landscape"); on_resume(c); draw()
 assert(c.screen.orientation=="portrait")
 draw("portrait-home")
 quick(4); tap("primary"); advance(20000)
-check("01",10,true,"REST"); checkLampType(); draw("portrait-rest")
+check("01",10,true,"REST"); checkLampType(); checkRail(8,1); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
 loadApp(); tap("settings"); tap("landscape"); assert(c.screen.width==800)
 back(); loadApp(); assert(c.screen.orientation=="landscape")
 loadApp({["settings.txt"]="orientation=9"}); assert(c.screen.orientation=="landscape")
+
+loadApp({["settings.txt"]="orientation=2\nprep=0\ntabRounds=30"})
+quick(4); tap("primary"); checkRail(30,1)
+advance(29*30000); checkRail(30,30)
+tap("primary"); tap("secondary"); checkRail(0,0)
 
 for orientation=1,2 do
   for language=1,2 do

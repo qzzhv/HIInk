@@ -1,8 +1,8 @@
 {
   "app_id": "roundclock",
-  "display_name": "CrossFit Clock",
-  "version": "1.5.0",
-  "description": "Segment-display gym clock with six timers, twelve benchmark workouts, portrait and landscape layouts, round scoring and RU/EN controls.",
+  "display_name": "HIInk",
+  "version": "1.6.0",
+  "description": "HIIT & WOD Timer for Xteink X4 Pro. Six timers, twelve workouts, round tracking and RU/EN controls.",
   "entry": "index.lua",
   "api": "2.18",
   "permissions": []
