@@ -1,0 +1,141 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["inkemu==0.2.0", "Pillow==13.0.0"]
+# ///
+"""Capture the README illustrations by operating HIInk in the offline emulator."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from inkemu import Emu
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+DESIGN = ROOT / "docs/design"
+
+
+def shot(emu):
+    if emu.errors:
+        raise RuntimeError(emu.errors)
+    return emu.shot().convert("L")
+
+
+def animation(name, frames, delays):
+    frames[0].save(DESIGN / name, save_all=True, append_images=frames[1:],
+                   duration=delays, loop=0, optimize=True, disposal=1)
+
+
+def grid(name, rows):
+    width, height = rows[0][0].size
+    gutter = 8
+    result = Image.new("L", (len(rows[0]) * (width + gutter) - gutter,
+                             len(rows) * (height + gutter) - gutter), 225)
+    for y, row in enumerate(rows):
+        for x, frame in enumerate(row):
+            assert frame.size == (width, height)
+            result.paste(frame, (x * (width + gutter), y * (height + gutter)))
+    result.save(DESIGN / name)
+
+
+def capture(state_dir, language):
+    ru = language == "ru"
+
+    def word(english, russian):
+        return russian if ru else english
+
+    def launch(scene):
+        emu = Emu(ROOT / "app", state_dir=state_dir / language / scene,
+                  firmware_api=(2, 18), start_time="2026-01-01T09:00:00", net="replay")
+        if ru:
+            emu.tap_text("Settings")
+            emu.tap_text("Русский")
+            emu.tap_text("Назад")
+        return emu
+
+    settings = word("Settings", "Настройки")
+    back = word("Back", "Назад")
+    start = word("Start", "Старт")
+    tabata = word("Tabata", "Табата")
+    adjust = word("Adjust", "Изменить")
+    presets = word("My presets", "Мои пресеты")
+
+    emu = launch("tabata")
+    home = shot(emu)
+    emu.tap_text(settings)
+    settings_screen = shot(emu)
+    emu.tap_text(back)
+    emu.tap_text(tabata)
+    emu.tap_text(start)
+    emu.advance(23_000)  # 10 s preparation, then 13 of the 20 work seconds.
+    work = shot(emu)
+    frames = []
+    for delta in (5_000, 1_000, 1_000, 1_000):
+        emu.advance(delta)
+        frames.append(shot(emu))
+    emu.advance(2_000)
+    rest = shot(emu)  # Same 00:07 as the work frame for the comparison.
+    for delta in (6_000, 1_000):
+        emu.advance(delta)
+        frames.append(shot(emu))
+    assert [f.getpixel((0, 0)) for f in frames] == [255, 255, 0, 0, 0, 255]
+    animation(word("tabata.gif", "tabata-ru.gif"), frames, [1800, 1000, 1600, 1100, 1100, 2100])
+    if ru:
+        home.save(DESIGN / "quick-start.png")
+        grid("display-and-menus.png", [[work, rest], [home, settings_screen]])
+        clock = launch("amrap-landscape")
+        clock.tap_text(start)
+        clock.advance(207_000)
+        for _ in range(3):
+            clock.tap(390, 170)
+        shot(clock).save(DESIGN / "workout.png")
+
+    emu = launch("portrait")
+    emu.tap_text(settings)
+    emu.tap_text(word("Portrait", "Портретная"))
+    portrait_settings = shot(emu)
+    emu.tap_text(back)
+    frames = [shot(emu)]
+    emu.tap_text(start)
+    emu.advance(22_000)
+    frames.append(shot(emu))
+    for _ in range(2):
+        emu.tap(240, 300)
+        frames.append(shot(emu))
+    emu.tap_text("-1")
+    frames.append(shot(emu))
+    emu.tap_text(word("PAUSE", "ПАУЗА"))
+    frames.append(shot(emu))
+    counter = (0, 175, 145, 310)
+    counts = [f.crop(counter).tobytes() for f in frames[1:5]]
+    assert len(set(counts[:3])) == 3 and counts[1] == counts[3]
+    animation(word("amrap-en.gif", "amrap.gif"), frames, [2300, 1500, 1400, 1400, 1400, 1800])
+
+    emu.restart()
+    emu.tap_text(tabata)
+    emu.tap_text(adjust)
+    if not ru:
+        shot(emu).save(DESIGN / "tabata-adjust.png")
+    emu.tap_text(start)
+    emu.advance(33_000)
+    grid(word("portrait-en.png", "portrait.png"), [[portrait_settings, shot(emu)]])
+
+    emu = launch("presets")
+    emu.tap_text(tabata)
+    emu.tap_text(adjust)
+    emu.tap_text(presets)
+    emu.tap_text(word("Save to preset 1", "Сохранить в пресет 1"))
+    emu.tap_text(back)
+    for old, new in [(word("20 s", "20 с"), "40"), (word("10 s", "10 с"), "20"), ("8", "6")]:
+        emu.tap_text(old)
+        for digit in new:
+            emu.tap_text(digit)
+        emu.tap_text(word("Done", "Готово"))
+    emu.tap_text(presets)
+    emu.tap_text(word("Save to preset 2", "Сохранить в пресет 2"))
+    assert emu.has_text(word("2   6 × 40/20 s", "2   6 × 40/20 с"))
+    shot(emu).save(DESIGN / f"presets-{language}.png")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as temp:
+        for locale in ("ru", "en"):
+            capture(Path(temp), locale)

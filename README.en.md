@@ -20,7 +20,7 @@ In Tabata, the round is on the left and the time until the next phase is on the 
 2. On the reader, open **All Files → All**, select the file, then choose **Install**.
 3. Open **Ink App → HIInk**. The first launch uses English and landscape orientation. Open **Settings** to switch to Russian, rotate the screen or change the countdown before a workout.
 
-Installing HIInk over CrossFit Clock keeps your settings. Keep the app open during your workout. [Portrait screenshots](docs/design/portrait.png)
+Installing HIInk over CrossFit Clock keeps your settings. Keep the app open during your workout. [Portrait screenshots](docs/design/portrait-en.png)
 
 ## Start a workout
 
@@ -29,10 +29,12 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 - **Save a variation.** Adjust the timer and open **Presets** below the clock or **My presets** in the editor. Tap an empty slot. Each timer has three slots, and each slot stores its full set of parameters. Tap a saved configuration and press **Start** to use it again.
 - **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
 
-<details>
-<summary>Watch a round being counted and undone in portrait mode (Russian UI)</summary>
+![My presets for Tabata. Slot one holds eight rounds of 20/10 seconds, slot two holds six rounds of 40/20, and slot three is free.](docs/design/presets-en.png)
 
-<img src="docs/design/amrap.gif" width="320" alt="An AMRAP session starts in portrait. The athlete logs two rounds, undoes the second and pauses the clock." />
+<details>
+<summary>Watch a round being counted and undone in portrait mode</summary>
+
+<img src="docs/design/amrap-en.gif" width="320" alt="An AMRAP session starts in portrait. The athlete logs two rounds, undoes the second and pauses the clock." />
 
 </details>
 
@@ -51,6 +53,8 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 
 <details>
 <summary>Development and builds</summary>
+
+Run `uv run tools/capture_previews.py` from the repository root to refresh the screenshots and GIFs in both languages. It runs the app in inkemu. The emulator uses a substitute system font, so lettering can differ slightly on the reader.
 
 The app, segment font, manifest and icon live in `app/`. To preview the app, choose **Folder…** in inkemu and select `app/`. Run `lua5.4 tests/session.lua` from the repository root to exercise the timers and controls. [Open inkemu](https://ermakov-oleg.github.io/inkemu/)
 
