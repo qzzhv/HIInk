@@ -3,8 +3,12 @@ local clockFont=require("clock_font")
 local panelFont=require("panel_font")
 local menuType=require("menu_type")
 local icons=require("ui_icons")
+local wods=require("workouts")
+local wodsPerPage=6
+local wodPages=math.ceil(#wods/wodsPerPage)
+local wodPage=1
 local fields = {
-  homeWod={0,6,1,0},
+  homeWod={0,#wods,1,0}, orientation={1,2,1,1},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
   cap={0,90,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10}, tabRounds={1,30,1,8},
   stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
@@ -171,50 +175,6 @@ local function modeName(n)
   return tr(modes[n][1], modes[n][2])
 end
 
-local function stationWod(name, stations, loads)
-  local lines = {
-    {"3 раунда на максимум повторов", "3 rounds for maximum reps"},
-    {"По 1 мин на станцию", "1 minute at each station"},
-    {"Между раундами 1 мин отдыха", "Rest 1 minute between rounds"}
-  }
-  for i, station in ipairs(stations) do
-    local load = loads[i]
-    lines[#lines+1] = load and {station[1].."   "..load[1], station[2].."   "..load[2]} or station
-  end
-  lines[#lines+1] = {"Rx М/Ж, вес и высота округлены", "Rx loads and heights shown as men/women"}
-  return {name=name, mode=5, stations=stations, lines=lines,
-    overrides={stations=5, stationSecs=60, stationRounds=3, stationRest=60}}
-end
-local wods = {
-  {name="Cindy", mode=1, overrides={minutes=20}, lines={
-    {"Максимум кругов за 20 минут", "As many rounds as possible in 20 minutes"},
-    {"5 подтягиваний", "5 pull-ups"}, {"10 отжиманий", "10 push-ups"},
-    {"15 приседаний", "15 air squats"}}},
-  {name="Fran", mode=2, overrides={cap=0}, lines={
-    {"21, 15 и 9 повторений на время", "21, 15 and 9 reps of each, for time"},
-    {"Трастеры со штангой", "Barbell thrusters"}, {"Подтягивания", "Pull-ups"},
-    {"Rx М/Ж   43/29,5 кг", "Rx men/women   95/65 lb"}}},
-  {name="Chelsea", mode=3, overrides={emomRounds=30, every=60}, lines={
-    {"Каждую минуту в течение 30 минут", "Every minute for 30 minutes"},
-    {"5 подтягиваний", "5 pull-ups"}, {"10 отжиманий", "10 push-ups"},
-    {"15 приседаний", "15 air squats"}}},
-  stationWod("Fight Gone Bad", {
-    {"Броски мяча в цель", "Wall-ball shots"}, {"Тяга сумо до подбородка", "Sumo deadlift high pulls"},
-    {"Прыжки на тумбу", "Box jumps"}, {"Жимовой швунг", "Push presses"},
-    {"Гребля (калории)", "Row for calories"}}, {
-    {"9/6,4 кг на 3/2,7 м", "20/14 lb to 10/9 ft"}, {"34/25 кг", "75/55 lb"},
-    {"51 см", "20 in"}, {"34/25 кг", "75/55 lb"}}),
-  stationWod("Hope", {
-    {"Бёрпи", "Burpees"}, {"Рывок в стойку", "Power snatches"},
-    {"Прыжки на тумбу", "Box jumps"}, {"Трастеры", "Thrusters"},
-    {"Подтягивания до груди", "Chest-to-bar pull-ups"}}, {
-    [2]={"34/25 кг", "75/55 lb"}, [3]={"61/51 см", "24/20 in"}, [4]={"34/25 кг", "75/55 lb"}}),
-  {name="Barbara", mode=6, overrides={splitRounds=5, splitRest=180}, lines={
-    {"5 раундов, каждый на время", "5 rounds, time each separately"},
-    {"20 подтягиваний", "20 pull-ups"}, {"30 отжиманий", "30 push-ups"},
-    {"40 подъёмов корпуса", "40 sit-ups"}, {"50 приседаний", "50 air squats"},
-    {"Между раундами 3 минуты отдыха", "Rest 3 minutes between rounds"}}}
-}
 
 local modeFields = {
   {"minutes"}, {"cap"}, {"emomRounds","every"}, {"tabRounds"},
@@ -447,19 +407,28 @@ local function drawMenu(c,g,w,h)
   if page=="number" then
     drawNumber(c,g,w,h)
   elseif page=="wods" then
-    local row=math.min(80,floor((h-top-m-5*8)/6))
+    local navY=h-m-48
+    local rowGap=6
+    local row=math.min(80,floor((navY-8-top-(wodsPerPage-1)*rowGap)/wodsPerPage))
     local launchW=math.min(160,floor(w*.25))
-    for i,wod in ipairs(wods) do
-      local y=top+(i-1)*(row+8)
-      button(c,g,m,y,w-2*m-launchW-8,row,wod.name,"wod"..i,15)
+    local first=(wodPage-1)*wodsPerPage+1
+    for i=first,math.min(first+wodsPerPage-1,#wods) do
+      local y=top+(i-first)*(row+rowGap)
+      button(c,g,m,y,w-2*m-launchW-8,row,wods[i].name,"wod"..i,15)
       button(c,g,w-m-launchW,y,launchW,row,tr("Старт","Start"),"runWod"..i,15)
     end
+    if wodPage>1 then button(c,g,m,navY,96,48,"<","prev",15) end
+    label(c,g,w/2,navY+(48-menuType.medium.line_height)/2,wodPage.." / "..wodPages,"medium",15,"center")
+    if wodPage<wodPages then button(c,g,w-m-96,navY,96,48,">","next",15) end
   elseif page == "settings" then
     label(c,g,m,top,"Русский / English","medium",15)
     local bw = floor((w-2*m-gap)/2)
     button(c,g,m,top+42,bw,60,"Русский","ru",15,cfg.language==1)
     button(c,g,m+bw+gap,top+42,bw,60,"English","en",15,cfg.language==2)
-    menuField(c,g,w,top+145,"prep")
+    menuField(c,g,w,top+130,"prep")
+    label(c,g,m,top+212,tr("Ориентация экрана","Screen orientation"),"medium",15)
+    button(c,g,m,top+250,bw,60,tr("Альбомная","Landscape"),"landscape",15,cfg.orientation==1)
+    button(c,g,m+bw+gap,top+250,bw,60,tr("Портретная","Portrait"),"portrait",15,cfg.orientation==2)
   elseif page == "setup" then
     local hint = modeHints[cfg.mode]
     fitLabel(c,g,m,top,tr(hint[1],hint[2]),"medium",15,nil,w-2*m)
@@ -756,6 +725,10 @@ local function back(now)
   else returnToSetup() end
   return true
 end
+local function applyOrientation(c)
+  buttons={}
+  c.screen:set_orientation(cfg.orientation==2 and "portrait" or "landscape")
+end
 local function action(c,id,now)
   if id=="back" then return back(now) end
   if scoreRound then
@@ -786,7 +759,15 @@ local function action(c,id,now)
       wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
       cardParent="home"; start(c,now)
     elseif id=="primary" and (page=="card" or page=="setup") then start(c,now)
-    elseif id=="wods" or id=="settings" then page,wodIndex=id,nil
+    elseif id=="wods" then
+      wodPage=cfg.homeWod>0 and ceil(cfg.homeWod/wodsPerPage) or 1
+      page,wodIndex="wods",nil
+    elseif id=="settings" then page,wodIndex="settings",nil
+    elseif page=="wods" and (id=="next" or id=="prev") then
+      wodPage=math.max(1,math.min(wodPages,wodPage+(id=="next" and 1 or -1)))
+    elseif page=="settings" and (id=="portrait" or id=="landscape") then
+      cfg.orientation=id=="portrait" and 2 or 1
+      pcall(save,c); applyOrientation(c)
     elseif id=="editHome" then
       wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
       page,cardParent=wodIndex and "card" or "setup","home"
@@ -794,10 +775,13 @@ local function action(c,id,now)
       cfg.mode,cfg.homeWod,wodIndex=tonumber(id:sub(5)),0,nil; pcall(save,c)
     elseif id:match("^preset[1-3]$") then
       local p=presets[cfg.mode]; cfg[p.key]=p.values[tonumber(id:sub(7))]; pcall(save,c)
-    elseif id:match("^runWod[1-6]$") then
-      wodIndex,cardParent=tonumber(id:sub(7)),"wods"; start(c,now)
-    elseif id:match("^wod[1-6]$") then
-      wodIndex,page,cardParent=tonumber(id:sub(4)),"card","wods"
+    elseif page=="wods" then
+      local launch=tonumber(id:match("^runWod(%d+)$"))
+      local selection=launch or tonumber(id:match("^wod(%d+)$"))
+      if wods[selection] then
+        wodIndex,cardParent=selection,"wods"
+        if launch then start(c,now) else page="card" end
+      end
     elseif id=="customPreset" or id:match("^field%a+$") then
       editField=id=="customPreset" and presets[cfg.mode].key or id:sub(6)
       draft=tostring(cfg[editField]); replaceDraft=true
@@ -870,10 +854,10 @@ function on_input(c,ev)
   return handled
 end
 function on_load(c)
-  loadSettings(c); c.screen:set_orientation("landscape"); update(c)
+  loadSettings(c); applyOrientation(c); update(c)
 end
 function on_resume(c)
-  c.screen:set_orientation("landscape"); update(c)
+  applyOrientation(c); update(c)
 end
 function on_leave(c)
   cancelAlarm()

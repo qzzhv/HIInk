@@ -13,7 +13,12 @@ end
 local ms, timer, lease = 0,nil,0
 local prefs = {}
 local c = {screen={width=800,height=480},fonts={},device={},clock={},storage={}}
-function c.screen:set_orientation(value) assert(value=="landscape") end
+function c.screen:set_orientation(value)
+  assert(value=="landscape" or value=="portrait")
+  self.orientation=value
+  self.width=value=="portrait" and 480 or 800
+  self.height=value=="portrait" and 800 or 480
+end
 function c.clock:millis() return ms % 4294967296 end
 function c.storage:read(key) return prefs[key] end
 function c.storage:write(key,value) prefs[key]=value end
@@ -420,31 +425,56 @@ tap("primary"); assert(visible("ROUND") and visible("PAUSE"))
 loadApp(); tap("mode2"); tap("customPreset"); tap("value1"); tap("value5"); tap("applyValue")
 assert(button("wods") and not timer); tap("primary"); advance(900000); check("En",900,false,"TIME CAP")
 
-for id,name in ipairs({"Cindy","Fran","Chelsea","Fight Gone Bad","Hope","Barbara"}) do
+local names={"Cindy","Fran","Chelsea","Fight Gone Bad","Hope","Barbara",
+  "Helen","Grace","Isabel","Annie","Angie","Mary"}
+for id,name in ipairs(names) do
   loadApp({["settings.txt"]="prep=0"})
-  tap("wods"); tap("wod"..id); assert(visible(name) and not timer)
-  back(); tap("runWod"..id); assert(visible(name) and timer)
+  wod(id); assert(visible(name) and not timer)
+  back(); assert(button("runWod"..id)); tap("runWod"..id); assert(visible(name) and timer)
+  if id>=7 then
+    if name=="Mary" then
+      check("00",1200,false,"WORK"); tap("count"); check("01",1200,false,"WORK")
+    else
+      check("UP",0,false,"WORK"); advance(1000); check("UP",1,false,"WORK")
+    end
+  end
   loadApp(); assert(visible(name)); key("up"); assert(visible(name) and timer)
 end
 
--- The firmware can report portrait dimensions even after landscape is requested.
-c.screen.width,c.screen.height=480,800
-loadApp(); draw("portrait-home"); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); checkLampType(); draw("portrait-rest")
+loadApp({["settings.txt"]="prep=0"})
+assert(c.screen.orientation=="landscape")
+tap("settings"); tap("portrait")
+assert(visible("Портретная") and c.screen.width==480)
+draw("portrait-settings")
+back(); loadApp(); assert(c.screen.orientation=="portrait")
+c.screen:set_orientation("landscape"); on_resume(c); draw()
+assert(c.screen.orientation=="portrait")
+draw("portrait-home")
+quick(4); tap("primary"); advance(20000)
+check("01",10,true,"REST"); checkLampType(); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
--- Exercise menu reflow and glyph coverage at both reader orientations.
-for _,dims in ipairs({{800,480},{480,800}}) do
-  c.screen.width,c.screen.height=table.unpack(dims)
+loadApp(); tap("settings"); tap("landscape"); assert(c.screen.width==800)
+back(); loadApp(); assert(c.screen.orientation=="landscape")
+loadApp({["settings.txt"]="orientation=9"}); assert(c.screen.orientation=="landscape")
+
+for orientation=1,2 do
   for language=1,2 do
-    loadApp({["settings.txt"]="language="..language})
+    loadApp({["settings.txt"]="language="..language.."\norientation="..orientation})
     for mode=1,6 do
       tap("mode"..mode)
       if button("editHome") then tap("editHome"); back() end
       tap("customPreset"); back()
     end
-    tap("settings"); assert(button("-prep")); back()
-    tap("wods")
-    for i=1,6 do tap("wod"..i); back() end
-    back()
+    tap("settings"); assert(button("-prep") and button("portrait")); back()
+    tap("wods"); assert(not button("prev") and visible("1 / 2"))
+    for i,name in ipairs(names) do
+      if i==7 then
+        tap("next"); assert(visible("2 / 2") and not button("next"))
+        draw(orientation==2 and "portrait-library" or "library")
+      end
+      tap("wod"..i); assert(visible(name)); back()
+    end
+    tap("prev"); assert(button("wod1")); back()
   end
 end
-print("PASS: quick starts, WOD cards and shortcuts, numeric entry, six timers, scorekeeping, clock wrap, both languages and orientations.")
+print("PASS: twelve WODs, quick starts, scorekeeping, clock wrap, both languages and saved screen orientations.")
