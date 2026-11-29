@@ -14,6 +14,8 @@ For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.18** or 
 
 In Tabata, the round is on the left and the time until the next phase is on the right. The whole screen goes dark for rest. One cell at the top fills as each round starts.
 
+HIInk defers full screen refreshes during work. On long intervals, the reader may still flash briefly to clear ghosting. If **WORK** is still highlighted after the flash, keep going.
+
 ## Installation
 
 1. Copy the downloaded `HIInk.xtapp` file to your reader’s microSD card.

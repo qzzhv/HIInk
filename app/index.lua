@@ -118,10 +118,13 @@ local function update(c)
   local now=c.clock:millis()
   local ms=sync(now)
   wakeLock(c,now)
-  c:invalidate()
   if stage=="running" then
+    local _,_,rest=face(ms)
+    -- Let pending panel maintenance run during rest or once the timer stops.
+    if not rest and c.defer_full_refresh then c:defer_full_refresh(1000) end
     alarm=c:after(math.max(20,1000-floor(ms%1000)),function() alarm=nil; update(c) end)
   end
+  c:invalidate()
 end
 local ink={[0]={fill=true,color=0},[15]={fill=true,color=15}}
 local function rect(g,x,y,w,h,color)

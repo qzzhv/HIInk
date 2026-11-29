@@ -24,7 +24,16 @@ function c.storage:read(key) return prefs[key] end
 function c.storage:write(key,value) prefs[key]=value end
 function c.device:keep_awake(value) lease=value end
 local redraws=0
-function c:invalidate() redraws=redraws+1 end
+local pendingDeferral,frameDeferral
+function c:defer_full_refresh(delay)
+  assert(delay>=1 and delay<=60000 and delay%1==0)
+  pendingDeferral=delay
+end
+function c:invalidate(waveform)
+  assert(waveform==nil,"the app requested a full-screen flash")
+  frameDeferral,pendingDeferral=pendingDeferral,nil
+  redraws=redraws+1
+end
 function c:after(delay,fn)
   assert(not timer and delay>0 and delay<=1000)
   local entry={due=ms+delay,fn=fn}
@@ -517,6 +526,24 @@ end
 for _,face in ipairs(require("panel_font")) do
   for name in pairs(face.widths) do assert(name=="WORK" or name=="REST") end
 end
+-- Follow the same Tabata through the phases, checking each request before presentation.
+loadApp({["settings.txt"]="mode=4\nprep=5"})
+assert(not frameDeferral)
+tap("primary"); assert(frameDeferral)
+advance(5000); check("01",20,false,"WORK"); assert(frameDeferral)
+tap("primary"); assert(not frameDeferral and not timer)
+tap("primary"); assert(frameDeferral)
+advance(19000); check("01",1,false,"WORK"); assert(frameDeferral)
+advance(1000); check("01",10,true,"REST"); assert(not frameDeferral)
+advance(10000); check("02",20,false,"WORK"); assert(frameDeferral)
+advance(210000); check("En",240,false,"FINISH"); assert(not frameDeferral and not timer)
+
+-- A host without deferral support still advances the board normally.
+local deferFullRefresh=c.defer_full_refresh
+c.defer_full_refresh=nil
+tap("primary"); advance(5000); check("01",20,false,"WORK")
+c.defer_full_refresh=deferFullRefresh
+
 -- Ignored input must not wake the e-ink panel or reschedule the next tick.
 loadApp({["settings.txt"]="prep=0"})
 tap("primary")
