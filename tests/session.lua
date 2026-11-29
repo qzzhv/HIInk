@@ -554,6 +554,38 @@ on_input(c,{type="key",key="unknown",phase="up"})
 assert(timer==previousAlarm and redraws==previousRedraws)
 tap("count"); assert(redraws==previousRedraws+1)
 check("01",720,false,"WORK")
+-- Read only the text inside the actual touch target and check its margins.
+local function chipText(id)
+  local b=assert(button(id))
+  local lines={}
+  for _,row in ipairs(frame) do
+    if row[1]=="text" and row[3]>=b.y and row[3]<b.y+b.h then
+      local width=c.fonts[row[5]]:measure(row[4])
+      if math.abs(row[2]+width/2-b.x-b.w/2)<2 then
+        assert(row[2]>=b.x+3 and row[2]+width<=b.x+b.w-3)
+        assert(row[3]+c.fonts[row[5]].line_height<=b.y+b.h)
+        lines[#lines+1]=row[4]
+      end
+    end
+  end
+  return table.concat(lines,"|")
+end
+for orientation=1,2 do
+  for language=1,2 do
+    loadApp({["settings.txt"]="orientation="..orientation.."\nlanguage="..language,
+             ["presets.txt"]="1=90\n7=30,180\n10=300,300,30\n13=9,9,180,300\n16=15,300"})
+    local expected=language==1 and "90 мин" or "90 min"
+    assert(chipText("preset1")==expected)
+    tap("mode2"); assert(chipText("preset1"):match(language==1 and "^Без лим" or "^No cap"))
+    tap("mode3"); assert(chipText("preset1")=="30×3:00")
+    tap("mode4"); local title=chipText("preset1")
+    assert(title=="30×300/300" or title=="30|300/300")
+    assert(chipText("preset2")=="8×20/10")
+    tap("mode5"); assert(chipText("preset1")=="9×9|180/300")
+    tap("mode6"); assert(chipText("preset1")=="15·5:00")
+  end
+end
+
 -- Three quick buttons restore complete presets. Equal round counts stay distinct.
 loadApp({["settings.txt"]="mode=4\nprep=0"})
 assert(not button("savedPresets"))
@@ -561,6 +593,7 @@ tap("preset1"); tap("editHome"); assert(visible("Preset 1") and visible("Save"))
 tap("fieldtabRounds"); tap("value8"); tap("applyValue")
 tap("+tabWork"); tap("-tabRest"); tap("savePreset")
 assert(button("mode4") and visible("8 × 21 / 9 s"))
+assert(chipText("preset1")=="8×21/9" and chipText("preset2")=="8×20/10")
 tap("preset2"); assert(visible("8 × 20 / 10 s"))
 tap("preset1"); loadApp(); tap("editHome"); assert(visible("Preset 1"))
 tap("+tabWork"); back(); assert(visible("8 × 21 / 9 s"))

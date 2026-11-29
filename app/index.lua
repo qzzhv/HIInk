@@ -167,11 +167,14 @@ local function hit(x,y,w,h,id)
   buttons[#buttons+1]={x=x,y=y,w=w,h=h,id=id}
 end
 local buttonIcons={["−"]=icons.remove, ["+"]=icons.add, ["<"]=icons.chevron_left, [">"]=icons.chevron_right}
-local function button(c,g,x,y,w,h,title,id,fg,selected)
+local function button(c,g,x,y,w,h,title,id,fg,selected,secondLine)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=selected and 3 or 1})
   local icon=buttonIcons[title]
   if icon then
     drawIcon(g,icon,x+w/2,y+h/2,fg)
+  elseif secondLine then
+    centeredLabel(c,g,x,y,w,h/2,title,"small",fg)
+    centeredLabel(c,g,x,y+h/2,w,h/2,secondLine,"small",fg)
   else
     centeredLabel(c,g,x,y,w,h,title,"medium",fg)
   end
@@ -263,10 +266,10 @@ end
 local presets={
   {key="minutes",values={10,15,20}},
   {key="cap",values={0,10,20}},
-  {key="emomRounds",values={10,15,20}},
-  {key="tabRounds",values={4,8,12}},
-  {key="stationRounds",values={3,4,5}},
-  {key="splitRounds",values={3,5,7}}
+  {key="emomRounds",values={10,15,20},label={"Раунды × интервал","Rounds × interval"}},
+  {key="tabRounds",values={4,8,12},label={"Раунды × работа/отдых, с","Rounds × work/rest (s)"}},
+  {key="stationRounds",values={3,4,5},label={"Раунды × станции · работа/отдых, с","Rounds × stations · work/rest (s)"}},
+  {key="splitRounds",values={3,5,7},label={"Раунды · отдых","Rounds · rest"}}
 }
 local function preview(mode,v)
   if mode==1 then
@@ -301,6 +304,31 @@ local function presetValue(mode,slot,key)
   if saved then return saved[key] end
   local factory=presets[mode]
   return key==factory.key and factory.values[slot] or fields[key][4]
+end
+local function presetLabel(c,mode,slot,width)
+  local function value(key) return presetValue(mode,slot,key) end
+  local amount=value(presets[mode].key)
+  if mode<=2 then
+    if amount==0 then
+      local unlimited=tr("Без лимита","No cap")
+      return c.fonts.small:measure(unlimited)<=width-8 and unlimited or tr("Без лим.","No cap")
+    end
+    return amount..tr(" мин"," min")
+  end
+  if mode==5 then
+    return amount.."×"..value("stations"),value("stationSecs").."/"..value("stationRest")
+  end
+  local separator,timing="×",nil
+  if mode==4 then
+    timing=value("tabWork").."/"..value("tabRest")
+  else
+    local seconds=value(mode==3 and "every" or "splitRest")
+    timing=string.format("%d:%02d",floor(seconds/60),seconds%60)
+    if mode==6 then separator="·" end
+  end
+  local title=amount..separator..timing
+  if c.fonts.small:measure(title)>width-8 then return tostring(amount),timing end
+  return title
 end
 local function matchesPreset(mode,slot,values)
   for _,key in ipairs(modeFields[mode]) do
@@ -345,18 +373,14 @@ local function drawHome(c,g,w,h)
   if detail~="" then fitLabel(c,g,metaX,digitY+33,detail,"small",0,nil,metaW) end
   if not wod then
     local p=presets[mode]
-    local names=fieldLabels[p.key]
+    local names=p.label or fieldLabels[p.key]
     local chipY=landscape and 306 or 267
     label(c,g,m,chipY-31,tr(names[1],names[2]),"small",15)
     local cw=floor((panel-3*gap)/4)
     local selected=cfg["preset"..mode]
     for i=1,presetStore.perMode do
-      local n=presetValue(mode,i,p.key)
-      local title=tostring(n)
-      if p.key=="minutes" or p.key=="cap" then
-        title=n==0 and tr("Без лимита","No cap") or n..tr(" мин"," min")
-      end
-      button(c,g,m+(i-1)*(cw+gap),chipY,cw,48,title,"preset"..i,15,selected==i)
+      local title,detailLine=presetLabel(c,mode,i,cw)
+      button(c,g,m+(i-1)*(cw+gap),chipY,cw,48,title,"preset"..i,15,selected==i,detailLine)
     end
     button(c,g,m+3*(cw+gap),chipY,cw,48,tr("Своё","Custom"),"customPreset",15,selected==0)
   else

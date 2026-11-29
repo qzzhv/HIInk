@@ -127,7 +127,7 @@ def capture(state_dir, language):
         emu.tap_text(word("Done", "Готово"))
     editor = shot(emu)
     emu.tap_text(word("Save", "Сохранить"))
-    assert emu.has_text(word("6 × 40 / 20 s", "6 × 40 / 20 с")) and emu.has_text("6")
+    assert emu.has_text(word("6 × 40 / 20 s", "6 × 40 / 20 с")) and emu.has_text("6×40/20")
     grid(f"presets-{language}.png", [[editor], [shot(emu)]])
 
 
