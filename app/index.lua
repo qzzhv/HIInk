@@ -1,5 +1,7 @@
 -- CrossFit Clock for XTEINK X4 Pro / XTOS Licorice.
+local clockFont=require("clock_font")
 local fields = {
+  homeWod={0,6,1,0},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
   cap={0,90,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10}, tabRounds={1,30,1,8},
   stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
@@ -8,6 +10,8 @@ local fields = {
 local cfg = {}
 for k,s in pairs(fields) do cfg[k]=s[4] end
 local page, stage, wodIndex = "home","setup",nil
+local cardParent="wods"
+local editField,draft,replaceDraft,valueParent
 local plan, splits, scores = {},{},{}
 local resultPage, scoreRound, scoreDraft = 1,nil,""
 local anchor,bank,laps,roundStart = 0,0,0,0
@@ -224,36 +228,196 @@ local function menuField(c,g,w,y,key)
   local title = fieldLabels[key]
   fitLabel(c,g,m,y+10,tr(title[1],title[2]),"medium",15,nil,left-m-8)
   button(c,g,left,y,side,side,"−","-"..key,15)
-  fitLabel(c,g,left+controls/2,y+10,fieldValue(key),"medium",15,"center",controls-2*side-6)
+  button(c,g,left+side+4,y,controls-2*side-8,side,fieldValue(key),"field"..key,15)
   button(c,g,w-m-side,y,side,side,"+","+"..key,15)
+end
+
+-- All outlines and advances are generated once, including the letters in Pr, UP and En.
+local function solidDigits(g,value,x,y,w,h,color)
+  local units=-clockFont.tracking
+  for ch in value:gmatch(".") do units=units+clockFont.glyphs[ch].advance end
+  local scale=math.min(w/units,h/clockFont.height)
+  x,y=x+(w-units*scale)/2,y+(h-clockFont.height*scale)/2
+  for ch in value:gmatch(".") do
+    local glyph=clockFont.glyphs[ch]
+    for _,index in ipairs(glyph.paths) do
+      local vertices=clockFont.contours[index]
+      local path={}
+      for i=1,#vertices,2 do
+        path[i]=floor(x+vertices[i]*scale+.5)
+        path[i+1]=floor(y+vertices[i+1]*scale+.5)
+      end
+      g:polygon(path,ink[color])
+    end
+    x=x+glyph.advance*scale
+  end
+end
+
+-- Presets change one visible field; all other values remain as configured.
+local presets={
+  {key="minutes",values={10,15,20}},
+  {key="cap",values={0,10,20}},
+  {key="emomRounds",values={10,15,20}},
+  {key="tabRounds",values={4,8,12}},
+  {key="stationRounds",values={3,4,5}},
+  {key="splitRounds",values={3,5,7}}
+}
+local function preview(mode,v)
+  if mode==1 then
+    return v.minutes*60,cfg.prep>0 and tr("До старта","Countdown") or tr("Обратный отсчёт","Count down"),
+      cfg.prep>0 and (cfg.prep..tr(" с"," s")) or ""
+  elseif mode==2 then
+    if v.cap>0 then return v.cap*60,tr("Лимит времени","Time cap"),tr("Прямой отсчёт","Count up") end
+    return 0,tr("Прямой отсчёт","Count up"),tr("Без лимита","No cap")
+  elseif mode==3 then
+    return v.every,tr("Интервал","Interval"),tr("Раундов  ","Rounds  ")..v.emomRounds
+  elseif mode==4 then
+    return 20,tr("Работа / отдых","Work / rest"),v.tabRounds..tr(" × 20 / 10 с"," × 20 / 10 s")
+  elseif mode==5 then
+    return v.stationSecs,tr("На станцию","Per station"),v.stationRounds.." × "..v.stations..tr(" станц."," stations")
+  end
+  return v.splitRest,tr("Отдых","Rest"),tr("Раундов  ","Rounds  ")..v.splitRounds
+end
+local function startButton(c,g,x,y,w,h,id)
+  rect(g,x,y,w,h,15)
+  local name=tr("Старт","Start")
+  local font=c.fonts.large
+  local left=x+(w-font:measure(name)-27)/2
+  local cy=floor(y+h/2)
+  g:polygon({floor(left),cy-9,floor(left),cy+9,floor(left+14),cy},ink[0])
+  label(c,g,left+27,y+(h-font.line_height)/2,name,"large",0)
+  hit(x,y,w,h,id)
+end
+local function drawHome(c,g,w,h)
+  local landscape=w>h
+  local m,gap=24,10
+  local settingsW=landscape and 142 or 124
+  local navX=w-m-settingsW-78-gap
+  fitLabel(c,g,m,20,"CrossFit Clock","large",15,nil,navX-m-gap)
+  button(c,g,navX,13,78,48,"WOD","wods",15)
+  button(c,g,w-m-settingsW,13,settingsW,48,tr("Настройки","Settings"),"settings",15)
+  rect(g,m,74,w-2*m,2,15)
+
+  local wod=cfg.homeWod>0 and wods[cfg.homeWod]
+  local mode=wod and wod.mode or cfg.mode
+  local panel=landscape and floor((w-2*m)*.54) or w-2*m
+  local y=94
+  local bottom=landscape and h-m or 390
+  local heroH=landscape and 157 or 128
+  rect(g,m,y,panel,heroH,15)
+  fitLabel(c,g,m+16,y+12,wod and wod.name or modeName(mode),"large",0,nil,panel-32)
+  local sec,caption,detail=preview(mode,wod and wod.overrides or cfg)
+  local digitW=floor(panel*.47)
+  local digitY=y+floor((heroH+40)/2)-29
+  solidDigits(g,mmss(sec),m+12,digitY,digitW,60,0)
+  local metaX=m+digitW+26
+  local metaW=panel-digitW-36
+  fitLabel(c,g,metaX,digitY+3,caption,"medium",0,nil,metaW)
+  if detail~="" then fitLabel(c,g,metaX,digitY+33,detail,"small",0,nil,metaW) end
+  if not wod then
+    local p=presets[mode]
+    local names=fieldLabels[p.key]
+    local chipY=landscape and 306 or 267
+    label(c,g,m,chipY-31,tr(names[1],names[2]),"small",15)
+    local cw=floor((panel-3*gap)/4)
+    for i,n in ipairs(p.values) do
+      local title=tostring(n)
+      if p.key=="minutes" or p.key=="cap" then
+        title=n==0 and tr("Без лимита","No cap") or n..tr(" мин"," min")
+      end
+      button(c,g,m+(i-1)*(cw+gap),chipY,cw,48,title,"preset"..i,15,cfg[p.key]==n)
+    end
+    button(c,g,m+3*(cw+gap),chipY,cw,48,tr("Своё","Custom"),"customPreset",15)
+  else
+    for i=1,math.min(2,#wod.lines) do
+      local line=wod.lines[i]
+      fitLabel(c,g,m,bottom-143+(i-1)*30,tr(line[1],line[2]),"small",15,nil,panel)
+    end
+  end
+  local actionY=bottom-64
+  if wod or #modeFields[mode]>1 then
+    local editW=floor(panel*.41)
+    button(c,g,m,actionY,editW,64,wod and tr("Карточка","Workout") or tr("Изменить","Adjust"),"editHome",15)
+    startButton(c,g,m+editW+gap,actionY,panel-editW-gap,64,"primary")
+  else
+    startButton(c,g,m,actionY,panel,64,"primary")
+  end
+
+  local listX=landscape and m+panel+42 or m
+  local listW=w-listX-m
+  local listY=landscape and 97 or bottom+28
+  if landscape then rect(g,listX-21,97,1,bottom-97,15) end
+  label(c,g,listX,listY,tr("Таймеры","Timers"),"medium",15)
+  local first=listY+35
+  local rh=math.min(67,floor((h-m-first-5*7)/6))
+  for i=1,#modes do
+    local selected=not wod and i==mode
+    local by=first+(i-1)*(rh+7)
+    if selected then
+      g:rect(listX,by,listW,rh,{color=15,line_width=2})
+      rect(g,listX,by,6,rh,15)
+    else rect(g,listX,by+rh-1,listW,1,15) end
+    fitLabel(c,g,listX+14,by+(rh-c.fonts.medium.line_height)/2,modeName(i),
+             "medium",15,nil,listW-28)
+    hit(listX,by,listW,rh,"mode"..i)
+  end
+end
+local function drawNumber(c,g,w,h)
+  local spec=fields[editField]
+  local value=tonumber(draft)
+  local valid=value and value>=spec[1] and value<=spec[2] and (value-spec[1])%spec[3]==0
+  local unit=""
+  if editField=="cap" or editField=="minutes" then unit=tr(" мин"," min")
+  elseif editField=="prep" or editField=="every" or editField=="stationSecs" or
+    editField=="stationRest" or editField=="splitRest" then unit=tr(" с"," s") end
+  local m,gap=18,8
+  local y=86
+  local kw=w>h and floor(w*.45) or w-2*m
+  local x=w-m-kw
+  local bh=math.min(66,floor((h-174-3*gap)/4))
+  local keypadY=w>h and y or 211
+  local cw=floor((kw-2*gap)/3)
+  label(c,g,m,y+4,(draft=="" and "—" or draft)..unit,"large",15)
+  local hint=spec[1].."–"..spec[2]..unit
+  if spec[3]>1 then hint=hint..tr(" · шаг "," · step ")..spec[3] end
+  fitLabel(c,g,m,y+61,hint,"medium",15,nil,w>h and x-2*m or kw)
+  for i,title in ipairs({"1","2","3","4","5","6","7","8","9",tr("Стереть","Erase"),"0"}) do
+    local col,row=(i-1)%3,floor((i-1)/3)
+    button(c,g,x+col*(cw+gap),keypadY+row*(bh+gap),cw,bh,title,i==10 and "eraseValue" or "value"..title,15)
+  end
+  if valid and valueParent=="home" then
+    local half=floor((w-2*m-gap)/2)
+    button(c,g,m,h-74,half,56,tr("Сохранить","Save"),"applyValue",15)
+    startButton(c,g,m+half+gap,h-74,w-2*m-gap-half,56,"primary")
+  elseif valid then
+    button(c,g,m,h-74,w-2*m,56,tr("Готово","Done"),"applyValue",15,true)
+  else
+    fitLabel(c,g,m,h-62,tr("Введите значение из диапазона","Enter a value in range"),"medium",15,nil,w-2*m)
+  end
 end
 
 local function drawMenu(c,g,w,h)
   local m, gap, top = 18, 12, 88
-  local timerTitle, wodTitle, settingsTitle = tr("Таймеры","Timers"), "WOD", tr("Настройки","Settings")
+  if page=="home" then drawHome(c,g,w,h); return end
+  local wodTitle,settingsTitle="WOD",tr("Настройки","Settings")
   local title = "CrossFit Clock"
-  if page == "timers" then title = timerTitle
+  if page=="number" then title=tr(fieldLabels[editField][1],fieldLabels[editField][2])
   elseif page == "wods" then title = wodTitle
   elseif page == "settings" then title = settingsTitle
   elseif page == "setup" then title = modeName(cfg.mode)
   elseif page == "card" then title = wods[wodIndex].name end
-  fitLabel(c,g,m,19,title,"large",15,nil,w-2*m-(page=="home" and 0 or 132))
+  fitLabel(c,g,m,19,title,"large",15,nil,w-2*m-132)
   rect(g,m,70,w-2*m,2,15)
 
-  if page == "home" or page == "timers" or page == "wods" then
-    local homeNames, homeIds = {timerTitle,wodTitle,settingsTitle}, {"timers","wods","settings"}
-    local count = page == "home" and 3 or (page == "timers" and #modes or #wods)
-    local cols = w>h and page~="home" and 2 or 1
-    local rows = math.ceil(count/cols)
-    local bw = floor((w-2*m-(cols-1)*gap)/cols)
-    local bh = math.min(120,floor((h-top-m-(rows-1)*gap)/rows))
-    local y0 = top+floor((h-top-m-rows*bh-(rows-1)*gap)/2)
-    for i=1,count do
-      local item, id
-      if page=="home" then item,id=homeNames[i],homeIds[i]
-      elseif page=="timers" then item,id=modeName(i),"mode"..i
-      else item,id=wods[i].name,"wod"..i end
-      button(c,g,m+((i-1)%cols)*(bw+gap),y0+floor((i-1)/cols)*(bh+gap),bw,bh,item,id,15)
+  if page=="number" then
+    drawNumber(c,g,w,h)
+  elseif page=="wods" then
+    local row=math.min(80,floor((h-top-m-5*8)/6))
+    local launchW=math.min(160,floor(w*.25))
+    for i,wod in ipairs(wods) do
+      local y=top+(i-1)*(row+8)
+      button(c,g,m,y,w-2*m-launchW-8,row,wod.name,"wod"..i,15)
+      button(c,g,w-m-launchW,y,launchW,row,tr("Старт","Start"),"runWod"..i,15)
     end
   elseif page == "settings" then
     label(c,g,m,top,"Русский / English","medium",15)
@@ -268,7 +432,7 @@ local function drawMenu(c,g,w,h)
     local y0, footer = top+48, h-74
     local step = math.min(80,floor((footer-y0-6)/#keys))
     for i,key in ipairs(keys) do menuField(c,g,w,y0+(i-1)*step,key) end
-    button(c,g,m,footer,w-2*m,56,tr("Старт","Start"),"primary",15)
+    startButton(c,g,m,footer,w-2*m,56,"primary")
   elseif page == "card" then
     local lines = wods[wodIndex].lines
     local footer = h-74
@@ -276,76 +440,11 @@ local function drawMenu(c,g,w,h)
     for i,pair in ipairs(lines) do
       fitLabel(c,g,m,top+(i-1)*spacing,tr(pair[1],pair[2]),"medium",15,nil,w-2*m)
     end
-    button(c,g,m,footer,w-2*m,56,tr("Старт","Start"),"primary",15)
+    startButton(c,g,m,footer,w-2*m,56,"primary")
   end
-  if page ~= "home" then
-    button(c,g,w-m-116,11,116,48,tr("Назад","Back"),"back",15)
-  end
+  button(c,g,w-m-116,11,116,48,tr("Назад","Back"),"back",15)
 end
 
-
--- A 96 x 170 cell. Separate corner caps, stems and centre wedges reproduce
--- the gaps in the gym clock face even on a one-bit display.
-local segmentMap = {
-  ["0"]="abcdef", ["1"]="bc", ["2"]="abged", ["3"]="abgcd", ["4"]="fgbc",
-  ["5"]="afgcd", ["6"]="afgecd", ["7"]="abc", ["8"]="abcdefg", ["9"]="abfgcd",
-  U="fbcde", P="abfge", r="ge", E="afged", n="gec"
-}
-local cellWidth,cellHeight=96,170
-local function digitAdvance(ch)
-  if ch==" " then return 34 end
-  if ch==":" then return 31 end
-  return 114
-end
-local function solidDigits(g,value,x,y,w,h,color)
-  local units=-18
-  for ch in value:gmatch(".") do units=units+digitAdvance(ch) end
-  local scale=math.min(w/units,h/cellHeight)
-  x,y=x+(w-units*scale)/2,y+(h-cellHeight*scale)/2
-  local function block(bx,by,bw,bh)
-    local left,top=floor(x+bx*scale+.5),floor(y+by*scale+.5)
-    local right,bottom=floor(x+(bx+bw)*scale+.5),floor(y+(by+bh)*scale+.5)
-    if right>left and bottom>top then rect(g,left,top,right-left,bottom-top,color) end
-  end
-  -- Coordinates describe one corner of a cell. The other three are mirrors.
-  local function part(points,right,lower)
-    local path={}
-    for i=1,#points,2 do
-      local px,py=points[i],points[i+1]
-      path[i]=floor(x+(right and cellWidth-px or px)*scale+.5)
-      path[i+1]=floor(y+(lower and cellHeight-py or py)*scale+.5)
-    end
-    g:polygon(path,ink[color])
-  end
-  local corner={0,22, 0,15, 2,10, 5,6, 9,3, 15,0, 22,0, 22,22}
-  local plainStem={0,26, 22,26, 22,78, 17,83, 4,83, 0,79}
-  local jointStem={0,26, 22,26, 22,71, 6,83, 3,83, 0,79}
-  local function side(stem,cap,middle,right,lower)
-    if cap then part(corner,right,lower) end
-    if stem then part(middle and jointStem or plainStem,right,lower) end
-  end
-  for ch in value:gmatch(".") do
-    local strokes=segmentMap[ch]
-    if strokes then
-      local function lit(s) return strokes:find(s,1,true)~=nil end
-      local a,b,c,d,e,f,m=lit("a"),lit("b"),lit("c"),lit("d"),lit("e"),lit("f"),lit("g")
-      side(f,a or f,m,false,false); side(b,a or b,m,true,false)
-      side(e,d or e,m,false,true); side(c,d or c,m,true,true)
-      if a then block(25,0,46,22) end
-      if d then block(25,148,46,22) end
-      if m then
-        block(25,74,46,21)
-        local leftTip=f and e and 8 or 3
-        local rightTip=b and c and 8 or 3
-        part({22,74, 22,95, leftTip,84},false,false)
-        part({22,74, 22,95, rightTip,84},true,false)
-      end
-    elseif ch==":" then
-      block(-2,40,19,19); block(-2,109,19,19)
-    end
-    x=x+digitAdvance(ch)*scale
-  end
-end
 
 local function phaseName(phase)
   if phase=="GET READY" then return tr("До старта","Get ready")
@@ -385,46 +484,7 @@ local legends={
       {68,0, 86,0, 87,1, 87,4, 80,4, 80,23, 74,23, 75,22, 75,5, 68,4}},
     holes={{7,4, 6,4, 6,11, 11,11, 13,9, 13,6, 11,4}},
   },
-  ["+1"]={width=45,height=30,
-    ink={{33,0, 39,0, 39,24, 45,24, 44,30, 27,30, 26,29, 26,24, 33,24, 33,8, 27,10, 25,6, 27,4, 29,4, 30,2, 32,2},
-      {7,5, 13,5, 13,12, 14,13, 21,13, 21,18, 14,18, 13,19, 13,27, 7,26, 7,18, 0,18, 0,13, 7,13}},
-    holes={},
-  },
-  ["КРУГ"]={width=84,height=28,
-    ink={{0,0, 7,0, 7,10, 8,10, 13,0, 20,0, 13,13, 14,13, 21,28, 13,28, 9,17, 7,17, 7,28, 0,28},
-      {24,0, 38,0, 41,2, 42,7, 43,7, 43,11, 42,11, 42,14, 40,17, 31,18, 31,28, 24,28},
-      {44,0, 51,0, 53,7, 54,7, 54,10, 55,10, 58,0, 65,0, 63,7, 62,7, 62,10, 60,12, 60,15, 59,15, 57,24, 53,28, 47,28, 47,23, 51,22, 51,17, 50,17, 50,14, 48,12, 48,9, 46,7},
-      {68,0, 84,0, 83,6, 75,6, 75,28, 68,28}},
-    holes={{32,5, 31,5, 31,13, 34,13, 36,11, 36,7, 34,5}},
-  },
-  ["ПАУЗА"]={width=114,height=29,
-    ink={{77,0, 82,0, 82,1, 86,2, 88,5, 88,12, 85,15, 88,16, 89,23, 88,23, 88,26, 84,29, 74,29, 70,25, 70,20, 76,20, 76,22, 78,24, 80,24, 82,22, 82,19, 80,17, 76,17, 76,12, 81,11, 81,6, 77,6, 76,10, 70,10, 71,3, 74,1, 77,1},
-      {0,1, 19,1, 19,29, 13,29, 13,7, 7,7, 7,29, 0,29},
-      {30,1, 38,1, 39,2, 39,6, 41,9, 44,25, 45,25, 45,29, 39,29, 38,24, 31,24, 30,29, 23,29},
-      {46,1, 54,1, 55,8, 57,11, 60,1, 67,1, 65,9, 64,9, 62,17, 61,17, 61,20, 60,20, 60,23, 59,23, 58,27, 55,29, 49,29, 49,24, 52,24, 54,20, 52,18, 50,9, 49,9},
-      {99,1, 107,1, 114,29, 107,29, 106,24, 99,24, 98,29, 91,29}},
-    holes={{103,9, 102,9, 102,13, 101,13, 101,18, 105,18},
-      {35,10, 33,11, 32,18, 36,18}},
-  },
-  ["ROUND"]={width=104,height=29,
-    ink={{1,0, 12,1, 15,4, 15,12, 12,16, 15,19, 17,29, 12,28, 10,20, 8,18, 5,18, 5,29, 0,28, 0,1},
-      {26,0, 34,1, 37,4, 38,9, 39,9, 38,23, 32,29, 24,28, 20,22, 19,13, 20,13, 20,7, 21,7, 22,3},
-      {43,0, 48,1, 48,22, 53,23, 54,22, 54,1, 59,0, 59,23, 58,23, 58,26, 54,29, 46,28, 43,23},
-      {64,0, 70,1, 75,18, 76,18, 76,1, 80,0, 81,1, 81,28, 80,29, 75,28, 73,20, 70,15, 70,12, 68,11, 69,15, 68,15, 68,27, 69,28, 64,29},
-      {86,0, 98,1, 103,7, 104,18, 103,18, 102,24, 98,28, 86,29}},
-    holes={{29,5, 26,6, 26,8, 25,8, 25,21, 28,24, 31,24, 34,19, 34,10, 31,5},
-      {6,6, 5,6, 5,13, 9,13, 10,6},
-      {92,6, 91,6, 91,23, 95,23, 98,20, 99,12, 95,6}},
-  },
-  ["PAUSE"]={width=109,height=29,
-    ink={{1,0, 15,1, 19,5, 18,16, 13,19, 6,19, 6,29, 0,28, 0,1},
-      {27,0, 34,1, 36,11, 37,11, 38,17, 39,17, 39,20, 40,20, 40,24, 42,27, 41,29, 36,29, 34,23, 26,23, 23,29, 18,29, 20,20, 21,20, 21,16, 22,16, 23,10, 24,10, 24,7, 25,7, 25,3},
-      {45,0, 50,0, 50,21, 52,23, 57,23, 57,21, 58,21, 58,1, 63,0, 64,1, 64,22, 63,22, 63,25, 58,29, 50,29, 45,24, 45,21, 44,21, 44,1},
-      {74,0, 86,1, 86,7, 82,6, 82,5, 75,6, 75,10, 85,13, 87,16, 87,25, 82,29, 74,29, 74,28, 69,27, 69,21, 72,23, 75,23, 75,24, 80,24, 82,22, 81,18, 71,15, 70,11, 69,11, 70,3},
-      {93,0, 108,0, 109,1, 109,6, 99,6, 98,7, 99,11, 108,11, 108,16, 99,16, 98,22, 99,23, 109,23, 108,29, 93,29}},
-    holes={{7,6, 6,6, 6,14, 11,14, 13,12, 13,7},
-      {30,8, 29,8, 27,18, 33,18}},
-  },
+
 }
 
 local function drawLegend(g,title,x,y,w,h,fg,leftAligned)
@@ -449,7 +509,6 @@ local function drawLegend(g,title,x,y,w,h,fg,leftAligned)
 end
 
 local function boardLabel(c,g,x,y,w,h,title,fg,suggested)
-  if drawLegend(g,title,x,y,w,h,fg) then return end
   local size=suggested or "large"
   if c.fonts[size]:measure(title)>w-8 then size="medium" end
   if c.fonts[size]:measure(title)>w-8 then size="small" end
@@ -457,7 +516,6 @@ local function boardLabel(c,g,x,y,w,h,title,fg,suggested)
   local left=x+(w-font:measure(title))/2
   local top=y+(h-(tonumber(font.line_height) or 25))/2
   label(c,g,left,top,title,size,fg)
-  label(c,g,left+1,top,title,size,fg)
 end
 local function outline(g,x,y,w,h,fg)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=2})
@@ -614,7 +672,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
     local active=phase==title
     if active then rect(g,x,lampY,lampW,lampH,fg)
     else outline(g,x,lampY,lampW,lampH,fg) end
-    boardLabel(c,g,x,lampY,lampW,lampH,title,active and bg or fg)
+    drawLegend(g,title,x,lampY,lampW,lampH,active and bg or fg)
   end
   local nameY=landscape and lampY or lampY+lampH+20
   local nameWidth=landscape and lampX-margin-12 or w-2*margin
@@ -663,7 +721,10 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   if countable then hit(0,0,w,footer,"count") end
 end
 
-local function start(now)
+local function start(c,now)
+  if cfg.homeWod~=(wodIndex or 0) then
+    cfg.homeWod=wodIndex or 0; pcall(save,c)
+  end
   plan={}
   for k,v in pairs(cfg) do plan[k]=v end
   if wodIndex then
@@ -691,8 +752,9 @@ local function back(now)
   if scoreRound then scoreRound=nil; return true end
   if stage=="setup" then
     if page=="home" then return false end
-    if page=="card" then page,wodIndex="wods",nil
-    elseif page=="setup" then page="timers"
+    if page=="number" then page,editField=valueParent,nil
+    elseif page=="card" then page,wodIndex=cardParent,nil
+    elseif page=="setup" then page="home"
     else page="home" end
   elseif stage=="running" then bank,stage=elapsed(now),"paused"
   else returnToSetup() end
@@ -709,11 +771,41 @@ local function action(c,id,now)
     return true
   end
   if stage=="setup" then
-    if id=="primary" and (page=="card" or page=="setup") then start(now)
-    elseif id=="timers" or id=="wods" or id=="settings" then page,wodIndex=id,nil
+    if page=="number" then
+      local digit=id:match("^value(%d)$")
+      if digit then
+        if replaceDraft then draft="" end
+        replaceDraft=false
+        if #draft<#tostring(fields[editField][2]) then draft=draft..digit end
+      elseif id=="eraseValue" then
+        draft=draft:sub(1,-2); replaceDraft=false
+      elseif id=="applyValue" or id=="primary" then
+        local v,spec=tonumber(draft),fields[editField]
+        if v and v>=spec[1] and v<=spec[2] and (v-spec[1])%spec[3]==0 then
+          cfg[editField]=v; page,editField=valueParent,nil; pcall(save,c)
+          if id=="primary" and valueParent=="home" then wodIndex=nil; start(c,now) end
+        end
+      end
+    elseif id=="primary" and page=="home" then
+      wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
+      cardParent="home"; start(c,now)
+    elseif id=="primary" and (page=="card" or page=="setup") then start(c,now)
+    elseif id=="wods" or id=="settings" then page,wodIndex=id,nil
+    elseif id=="editHome" then
+      wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
+      page,cardParent=wodIndex and "card" or "setup","home"
     elseif id:match("^mode[1-6]$") then
-      cfg.mode=tonumber(id:sub(5)); page,wodIndex="setup",nil; pcall(save,c)
-    elseif id:match("^wod[1-6]$") then wodIndex=tonumber(id:sub(4)); page="card"
+      cfg.mode,cfg.homeWod,wodIndex=tonumber(id:sub(5)),0,nil; pcall(save,c)
+    elseif id:match("^preset[1-3]$") then
+      local p=presets[cfg.mode]; cfg[p.key]=p.values[tonumber(id:sub(7))]; pcall(save,c)
+    elseif id:match("^runWod[1-6]$") then
+      wodIndex,cardParent=tonumber(id:sub(7)),"wods"; start(c,now)
+    elseif id:match("^wod[1-6]$") then
+      wodIndex,page,cardParent=tonumber(id:sub(4)),"card","wods"
+    elseif id=="customPreset" or id:match("^field%a+$") then
+      editField=id=="customPreset" and presets[cfg.mode].key or id:sub(6)
+      draft=tostring(cfg[editField]); replaceDraft=true
+      valueParent,page=page,"number"
     elseif id=="en" or id=="ru" then cfg.language=id=="en" and 2 or 1; pcall(save,c)
     else
       local sign,name=id:match("^([+-])(%a+)$")
@@ -738,7 +830,7 @@ local function action(c,id,now)
     local count=plan.mode==5 and scoredRounds() or #splits
     resultPage=math.max(1,math.min(ceil(count/3),resultPage+(id=="next" and 1 or -1)))
   elseif id=="primary" then
-    if stage=="finished" then start(now)
+    if stage=="finished" then start(c,now)
     elseif stage=="running" then bank,stage=ms,"paused"
     else anchor,stage=now,"running" end
   elseif id=="secondary" then

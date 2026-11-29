@@ -1,5 +1,6 @@
 -- Run from the CrossFitClock directory with Lua 5.4+. Exercises public XTApp callbacks
 -- on a virtual clock. Set SNAPSHOTS to a directory to record real draw commands.
+package.path="app/?.lua;"..package.path
 local source = "app/index.lua"
 local function upvalue(fn, name)
   for i=1,100 do
@@ -141,8 +142,8 @@ local function pick(id)
   tap(id)
 end
 local function quick(id)
-  tap("timers")
   pick("mode"..id)
+  if button("editHome") then tap("editHome") end
 end
 local function wod(id)
   tap("wods")
@@ -150,9 +151,9 @@ local function wod(id)
 end
 local function returnHome()
   tap("secondary") -- finished board to setup or WOD card
-  back() -- to the corresponding list
-  back() -- to home
-  assert(button("timers") and button("wods") and button("settings"))
+  back() -- timer editor returns home, a WOD card can return to its list
+  if button("wod1") then back() end
+  assert(button("mode1") and button("wods") and button("settings"))
 end
 
 loadApp({})
@@ -308,8 +309,42 @@ tap("primary"); assert(not button("count") and not button("lapKey"))
 tap("primary"); tap("undo"); check("02",522,false,"WORK")
 back(); tap("secondary"); returnHome()
 
+-- Count the actual pointer releases from home, including a restarted app and a benchmark.
+loadApp({["settings.txt"]="prep=0"})
+tap("primary"); check("00",720,false,"WORK")
+back(); tap("secondary"); returnHome()
+tap("mode3"); tap("primary"); check("01",60,false,"WORK")
+back(); tap("secondary"); returnHome()
+tap("mode1"); tap("preset2"); tap("primary"); check("00",900,false,"WORK")
+assert(visible("КРУГ") and visible("ПАУЗА") and visible("+1"),"controls must use system text")
+loadApp(); key("up"); check("00",900,false,"WORK")
+loadApp(); tap("wods"); tap("runWod4"); check("01",60,false,"WORK")
+assert(visible("Fight Gone Bad"))
+loadApp(); assert(visible("Fight Gone Bad")); tap("primary"); check("01",60,false,"WORK")
+loadApp(); tap("mode3"); tap("editHome"); tap("fieldevery")
+tap("value4"); tap("value7"); assert(not button("applyValue")); key("ok")
+assert(button("eraseValue"),"invalid interval must keep the editor open")
+tap("eraseValue"); tap("value5"); tap("applyValue"); assert(visible("00:45"))
+tap("fieldevery"); tap("value3"); tap("value0"); back(); assert(visible("00:45"))
+tap("primary"); check("01",45,false,"WORK")
+loadApp(); tap("settings"); tap("fieldprep"); tap("value0"); tap("applyValue"); back()
+tap("mode1"); tap("customPreset"); tap("value3"); tap("value7")
+draw("number"); tap("primary"); check("00",2220,false,"WORK")
+loadApp(); tap("settings"); tap("en"); back(); draw("home-en")
+tap("primary"); assert(visible("ROUND") and visible("PAUSE"))
+
+loadApp(); tap("mode2"); tap("customPreset"); tap("value1"); tap("value5"); tap("applyValue")
+assert(button("wods") and not timer); tap("primary"); advance(900000); check("En",900,false,"TIME CAP")
+
+for id,name in ipairs({"Cindy","Fran","Chelsea","Fight Gone Bad","Hope","Barbara"}) do
+  loadApp({["settings.txt"]="prep=0"})
+  tap("wods"); tap("wod"..id); assert(visible(name) and not timer)
+  back(); tap("runWod"..id); assert(visible(name) and timer)
+  loadApp(); assert(visible(name)); key("up"); assert(visible(name) and timer)
+end
+
 -- The firmware can report portrait dimensions even after landscape is requested.
 c.screen.width,c.screen.height=480,800
-loadApp(); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); draw("portrait-rest")
+loadApp(); draw("portrait-home"); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
-print("PASS: six timers, six WODs, scores, input, polarity, clock wrap, language, persistence and both layouts.")
+print("PASS: quick starts, WOD cards and shortcuts, numeric entry, six timers, scorekeeping, clock wrap, both languages and orientations.")
