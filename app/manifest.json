@@ -1,7 +1,7 @@
 {
   "app_id": "roundclock",
   "display_name": "CrossFit Clock",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Segment-display gym clock with six timers, benchmark workouts, round scoring and RU/EN controls.",
   "entry": "index.lua",
   "api": "2.18",

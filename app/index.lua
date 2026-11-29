@@ -2,6 +2,7 @@
 local clockFont=require("clock_font")
 local panelFont=require("panel_font")
 local menuType=require("menu_type")
+local icons=require("ui_icons")
 local fields = {
   homeWod={0,6,1,0},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
@@ -120,6 +121,14 @@ local ink={[0]={fill=true,color=0},[15]={fill=true,color=15}}
 local function rect(g,x,y,w,h,color)
   g:rect(floor(x),floor(y),floor(w),floor(h),ink[color])
 end
+local function drawRuns(g,x,y,runs,color)
+  for i=1,#runs,4 do
+    rect(g,x+runs[i],y+runs[i+1],runs[i+2],runs[i+3],color)
+  end
+end
+local function drawIcon(g,icon,cx,cy,color)
+  drawRuns(g,floor(cx-icon.width/2),floor(cy-icon.height/2),icon.rects,color)
+end
 local function uiFonts(c)
   local results=stage=="finished" and (plan.mode==5 or plan.mode==6)
   return (stage=="setup" or scoreRound or results) and menuType or c.fonts
@@ -140,12 +149,12 @@ end
 local function hit(x,y,w,h,id)
   buttons[#buttons+1]={x=x,y=y,w=w,h=h,id=id}
 end
+local buttonIcons={["−"]=icons.remove, ["+"]=icons.add, ["<"]=icons.chevron_left, [">"]=icons.chevron_right}
 local function button(c,g,x,y,w,h,title,id,fg,selected)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=selected and 3 or 1})
-  if title=="−" or title=="+" then
-    local cx,cy=floor(x+w/2),floor(y+h/2)
-    rect(g,cx-9,cy-1,19,3,fg)
-    if title=="+" then rect(g,cx-1,cy-9,3,19,fg) end
+  local icon=buttonIcons[title]
+  if icon then
+    drawIcon(g,icon,x+w/2,y+h/2,fg)
   else
     local line=tonumber(uiFonts(c).medium.line_height) or 24
     fitLabel(c,g,x+w/2,y+(h-line)/2,title,"medium",fg,"center",w-10)
@@ -307,10 +316,11 @@ local function startButton(c,g,x,y,w,h,id)
   rect(g,x,y,w,h,15)
   local name=tr("Старт","Start")
   local font=menuType.large
-  local left=x+(w-font:measure(name)-27)/2
-  local cy=floor(y+h/2)
-  g:polygon({floor(left),cy-9,floor(left),cy+9,floor(left+14),cy},ink[0])
-  label(c,g,left+27,y+(h-font.line_height)/2,name,"large",0)
+  local icon=icons.play_arrow
+  local gap=12
+  local left=x+(w-font:measure(name)-icon.width-gap)/2
+  drawIcon(g,icon,left+icon.width/2,y+h/2,0)
+  label(c,g,left+icon.width+gap,y+(h-font.line_height)/2,name,"large",0)
   hit(x,y,w,h,id)
 end
 local function drawHome(c,g,w,h)
@@ -488,29 +498,23 @@ local function drawLegend(g,face,title,x,y,w,h,fg,leftAligned)
   local top=floor(y+(h-face.height)/2)
   for ch in title:gmatch(".") do
     local glyph=face.glyphs[ch]
-    local runs=glyph.rects
-    for i=1,#runs,4 do
-      rect(g,pen+runs[i],top+runs[i+1],runs[i+2],runs[i+3],fg)
-    end
+    drawRuns(g,pen,top,glyph.rects,fg)
     pen=pen+glyph.advance
   end
   return true
 end
 
-local function boardLabel(c,g,x,y,w,h,title,fg,suggested)
-  local fonts=uiFonts(c)
+local function boardLabel(g,x,y,w,h,title,fg,suggested)
   local size=suggested or "large"
-  if fonts[size]:measure(title)>w-8 then size="medium" end
-  if fonts[size]:measure(title)>w-8 then size="small" end
-  local font=fonts[size]
-  local left=x+(w-font:measure(title))/2
-  local top=y+(h-(tonumber(font.line_height) or 25))/2
-  label(c,g,left,top,title,size,fg)
+  if menuType[size]:measure(title)>w-8 then size="medium" end
+  if menuType[size]:measure(title)>w-8 then size="small" end
+  local font=menuType[size]
+  font:draw(g,x+(w-font:measure(title))/2,y+(h-font.line_height)/2,title,fg)
 end
 local function outline(g,x,y,w,h,fg)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=2})
 end
-local function boardFooter(c,g,w,h,fg,bg,second,id,countable)
+local function boardFooter(g,w,h,fg,bg,second,id,countable)
   local band=math.max(84,floor(h*.175))
   local top=h-band
   rect(g,0,top,w,band,fg)
@@ -525,32 +529,30 @@ local function boardFooter(c,g,w,h,fg,bg,second,id,countable)
   elseif stage=="paused" then first=tr("Продолжить","Resume") end
   outline(g,right,y,bw,bh,bg)
   if pause then
-    local icon=floor(bw*.13)
-    local bar=math.max(4,floor(bh*.13))
-    local iconY=y+floor(bh*.22)
-    rect(g,right+icon,iconY,bar,floor(bh*.56),bg)
-    rect(g,right+icon+bar+math.max(3,floor(bh*.065)),iconY,bar,floor(bh*.56),bg)
-    local textX=right+icon+2*bar+8
-    boardLabel(c,g,textX,y,bw-(textX-right)-9,bh,first,bg)
-  else boardLabel(c,g,right,y,bw,bh,first,bg,stage=="paused" and "medium" or nil) end
+    local icon=icons.pause
+    local iconX=right+floor(bw*.13)
+    drawIcon(g,icon,iconX+icon.width/2,y+bh/2,bg)
+    local textX=iconX+icon.width+8
+    boardLabel(g,textX,y,bw-(textX-right)-9,bh,first,bg)
+  else boardLabel(g,right,y,bw,bh,first,bg,stage=="paused" and "medium" or nil) end
   hit(right-8,top,w-right+8,band,"primary")
   local leftWidth=floor(w*(w>h and .30 or .42))
   if countable then
     local badge=floor(leftWidth*.38)
     outline(g,margin,y,leftWidth,bh,bg)
     rect(g,margin,y,badge,bh,bg)
-    boardLabel(c,g,margin,y,badge,bh,"+1",fg)
-    boardLabel(c,g,margin+badge,y,leftWidth-badge,bh,tr("КРУГ","ROUND"),bg)
+    boardLabel(g,margin,y,badge,bh,"+1",fg)
+    boardLabel(g,margin+badge,y,leftWidth-badge,bh,tr("КРУГ","ROUND"),bg)
     hit(0,top,margin+leftWidth+6,band,"lapKey")
     if plan.mode==1 and laps>0 then
       -- Keep undo within thumb reach, with a quieter outline-free label.
       local left=margin+leftWidth+6
-      boardLabel(c,g,left,y,right-8-left,bh,"-1",bg,"medium")
+      boardLabel(g,left,y,right-8-left,bh,"-1",bg,"medium")
       hit(left,top,right-8-left,band,"undo")
     end
   elseif second then
     outline(g,margin,y,leftWidth,bh,bg)
-    boardLabel(c,g,margin,y,leftWidth,bh,second,bg)
+    boardLabel(g,margin,y,leftWidth,bh,second,bg)
     hit(0,top,margin+leftWidth+6,band,id)
   end
   return top
@@ -637,7 +639,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
       fitLabel(c,g,w-18,16,phaseName(phase),"medium",fg,"right",w*.44-22)
       rect(g,18,51,w-36,2,fg)
       drawRoundsResult(c,g,w,h,ms,fg)
-      boardFooter(c,g,w,h,fg,bg,second,id,false)
+      boardFooter(g,w,h,fg,bg,second,id,false)
       return
     end
   elseif stage=="paused" then
@@ -648,7 +650,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
     second,id=tr("Очки за раунд ","Score round ")..round,"score"..round
   end
   local countable=stage=="running" and phase=="WORK" and (mode==1 or mode==6)
-  local footer=boardFooter(c,g,w,h,fg,bg,second,id,countable)
+  local footer=boardFooter(g,w,h,fg,bg,second,id,countable)
   local landscape=w>h
   local margin=floor(w*.044)
   local digitHeight=math.min(footer*.45,(w-2*margin)*170/731)

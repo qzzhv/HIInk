@@ -35,9 +35,11 @@
 
 У всех знаков табло одна сетка из 13 неподвижных сегментов. Сегментный шрифт содержит цифры 0–9, двоеточие, пробел и буквы для кодов Pr, UP и En. Команда `python3 tools/build_clock_font.py` создаёт векторные контуры для читалки и отдельный растровый шрифт [Clock Segment](fonts/ClockSegment.bdf) из одного описания. На основном табло зазор между сегментами составляет 4 пикселя. Для миниатюры предусмотрен отдельный контур, чтобы штрихи оставались раздельными.
 
-Индикаторы WORK и REST и надпись AMRAP используют Barlow Semi Condensed Bold. `python3 tools/build_panel_labels.py` готовит знаки для двух размеров индикаторов. Исходный шрифт и лицензия лежат в `fonts/barlow/`. Для работы приложения интернет не нужен. [Barlow Semi Condensed в Google Fonts](https://fonts.google.com/specimen/Barlow+Semi+Condensed).
+Меню на русском и английском, индикаторы WORK и REST, надпись AMRAP и кнопки нижней полосы используют Roboto Condensed SemiBold (600). Обе азбуки входят в один шрифт. Исходный файл и его лицензия находятся в `fonts/roboto-condensed/`. [Roboto Condensed в Google Fonts](https://fonts.google.com/specimen/Roboto+Condensed).
 
-Меню использует Barlow Semi Condensed SemiBold для латиницы и Roboto Condensed того же начертания для кириллицы. Контуры входят в приложение. Для их пересборки нужен пакет `fonttools` и команда `python3 tools/build_menu_font.py`. Кнопки уменьшения и увеличения рисуют знаки «−» и «+» линиями. [Roboto Condensed в Google Fonts](https://fonts.google.com/specimen/Roboto+Condensed).
+У запуска, паузы, плюса, минуса и стрелок страниц один набор пиктограмм — Material Icons. Шесть знаков входят в приложение и работают без интернета и установки шрифтов на читалку. Исходник и лицензия находятся в `fonts/material-icons/`. [Material Icons от Google](https://developers.google.com/fonts/docs/material_icons).
+
+Для пересборки надписей меню выполни `python3 tools/build_menu_font.py` с пакетом `fonttools`. Команда `python3 tools/build_panel_labels.py` с пакетом `Pillow` готовит индикаторы и пиктограммы в размерах экрана.
 
 Для сборки нужен Python с пакетами `cryptography` и `Pillow`. Использован публичный упаковщик [touch-licorice-apps](https://github.com/omer-faruq-xteink/touch-licorice-apps/tree/e8309e49be1a98a5d664cd1247a0500e68237e7f).
 

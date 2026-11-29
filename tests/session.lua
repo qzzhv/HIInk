@@ -224,14 +224,23 @@ assert(not timer and key("back")==false and visible("Настройки"))
 draw("home")
 tap("settings")
 draw("settings")
-local minus=assert(button("-prep"))
-local strokeFound=false
-for _,row in ipairs(frame) do
-  if row[1]=="rect" and row[2]==minus.x+minus.w//2-9 and row[3]==minus.y+minus.h//2-1 then
-    if row[4]==19 and row[5]==3 and row[6]==15 then strokeFound=true end
+local function checkStepper(id,plus)
+  local target=assert(button(id))
+  local cx,cy=target.x+target.w//2,target.y+target.h//2
+  local function hasInk(x,y)
+    for _,row in ipairs(frame) do
+      if row[1]=="rect" and row[6]==15 and row[7]==0 and
+        x>=row[2] and x<row[2]+row[4] and y>=row[3] and y<row[3]+row[5] then return true end
+    end
+    return false
   end
+  assert(hasInk(cx,cy) and hasInk(cx-8,cy) and hasInk(cx+8,cy))
+  assert(hasInk(cx,cy-8)==plus and hasInk(cx,cy+8)==plus)
+  assert(not hasInk(cx-8,cy-8) and not hasInk(cx+8,cy+8))
 end
-assert(strokeFound and visible("10 с"),"decrement must draw a centred stroke")
+checkStepper("-prep",false)
+checkStepper("+prep",true)
+assert(visible("10 с"))
 tap("-prep"); assert(visible("5 с")); tap("+prep"); assert(visible("10 с"))
 tap("en")
 back()
@@ -391,7 +400,7 @@ back(); tap("secondary"); returnHome()
 tap("mode3"); tap("primary"); check("01",60,false,"WORK")
 back(); tap("secondary"); returnHome()
 tap("mode1"); tap("preset2"); tap("primary"); check("00",900,false,"WORK")
-assert(visible("КРУГ") and visible("ПАУЗА") and visible("+1"),"controls must use system text")
+assert(visible("КРУГ") and visible("ПАУЗА") and visible("+1"),"round and pause controls must retain their labels")
 loadApp(); key("up"); check("00",900,false,"WORK")
 loadApp(); tap("wods"); tap("runWod4"); check("01",60,false,"WORK")
 assert(visible("Fight Gone Bad"))
