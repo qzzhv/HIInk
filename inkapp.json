@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "apps": [
+    {
+      "app_id": "roundclock",
+      "name": "HIInk",
+      "version": "1.8.1",
+      "description": "Turn your X4 Pro into a pocket gym clock. Six offline workout timers, twelve benchmark workouts, tap-to-count rounds and an inverted screen for Tabata rest intervals.",
+      "devices": [
+        "X4 Pro"
+      ],
+      "category": "tools",
+      "package": "https://github.com/qzzhv/HIInk/releases/download/v1.8.1/HIInk.xtapp",
+      "icon": "app/icon.png",
+      "screenshots": [
+        "docs/design/tabata.gif",
+        "docs/design/portrait-en.png",
+        "docs/design/presets-en.png"
+      ],
+      "homepage": "https://github.com/qzzhv/HIInk",
+      "license": "MIT"
+    }
+  ]
+}
