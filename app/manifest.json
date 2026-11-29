@@ -1,0 +1,9 @@
+{
+  "app_id": "roundclock",
+  "display_name": "Round Clock",
+  "version": "1.0.0",
+  "description": "A gym clock with AMRAP, For Time, EMOM and Tabata. Dark screen during rest.",
+  "entry": "index.lua",
+  "api": "2.18",
+  "permissions": []
+}
