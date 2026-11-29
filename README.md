@@ -51,6 +51,6 @@ python3 touch-licorice-apps/xtpack.py app -o CrossFitClock.xtapp
 
 ## Релизы
 
-GitHub Actions прогоняет тесты и собирает установочный файл для каждого pull request и обновления `main`. Для выпуска обнови версию в `app/manifest.json` и отправь тег этой версии, например `v1.4.0`, на соответствующий коммит. После успешной проверки появится GitHub Release с `CrossFitClock.xtapp` и контрольной суммой SHA-256. Заметки к версии можно положить в `docs/releases/<версия>.md`.
+GitHub Actions прогоняет тесты и собирает установочный файл для каждого pull request и обновления `main`. Для выпуска обнови версию в `app/manifest.json`, отправь изменения в `main`, затем отдельно отправь тег этой версии, например `v1.4.0`, на соответствующий коммит. Для ручного запуска выбери этот же тег в GitHub Actions → Build and release → Run workflow. После успешной проверки появится GitHub Release с `CrossFitClock.xtapp` и контрольной суммой SHA-256. Заметки к версии можно положить в `docs/releases/<версия>.md`.
 
 Для такой же локальной сборки выполни `python3 tools/build_release.py --packer /путь/к/xtpack.py --tag v1.4.0`, подставив тег текущей версии. Файлы появятся в `dist/`. [История выпусков](https://github.com/qzzhv/CrossFitClock/releases)
