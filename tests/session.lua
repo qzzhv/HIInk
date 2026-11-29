@@ -425,6 +425,22 @@ tap("primary"); assert(visible("ROUND") and visible("PAUSE"))
 loadApp(); tap("mode2"); tap("customPreset"); tap("value1"); tap("value5"); tap("applyValue")
 assert(button("wods") and not timer); tap("primary"); advance(900000); check("En",900,false,"TIME CAP")
 
+-- Legacy settings gain classic intervals. Editing uses the same controls as other timers.
+loadApp({["settings.txt"]="mode=4\nprep=0\ntabRounds=2"})
+assert(visible("2 × 20 / 10 с"))
+tap("editHome"); tap("+tabWork"); tap("fieldtabWork"); tap("value3"); tap("value5"); tap("applyValue")
+tap("-tabRest"); back(); loadApp(); assert(visible("2 × 35 / 9 с"))
+tap("primary"); check("01",35,false,"WORK")
+advance(35000); check("01",9,true,"REST"); tap("primary"); advance(8000)
+tap("primary"); check("01",9,true,"REST"); advance(9000); check("02",35,false,"WORK")
+advance(35000); check("02",9,true,"REST"); advance(9000); check("En",88,false,"FINISH")
+returnHome(); tap("editHome"); tap("fieldtabRest"); tap("value0"); tap("applyValue")
+tap("fieldtabWork"); tap("value0"); assert(not button("applyValue")); back()
+tap("primary"); advance(35000); check("02",35,false,"WORK"); advance(35000); check("En",70,false,"FINISH")
+loadApp({["settings.txt"]="mode=4\norientation=2\nlanguage=2"})
+assert(visible("Adjust") and visible("8 × 20 / 10 s"))
+tap("editHome"); assert(visible("Work") and visible("Rest") and visible("Rounds")); draw("portrait-tabata-adjust")
+
 local names={"Cindy","Fran","Chelsea","Fight Gone Bad","Hope","Barbara",
   "Helen","Grace","Isabel","Annie","Angie","Mary"}
 for id,name in ipairs(names) do

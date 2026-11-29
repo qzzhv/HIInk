@@ -1,3 +1,7 @@
 /graphify-out/
 /tools/__pycache__/
 /dist/
+/*.xtapp
+/CrossFitClock-*.zip
+/build/
+/.packer/

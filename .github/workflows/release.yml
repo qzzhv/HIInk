@@ -63,11 +63,11 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           tag="$GITHUB_REF_NAME"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release download "$tag" --pattern CrossFitClock.xtapp --pattern SHA256SUMS --dir existing
+            gh release download "$tag" --pattern CrossFitClock.xtapp --pattern SHA256SUMS --pattern THIRD-PARTY-NOTICES.txt --dir existing
             (cd existing && sha256sum -c SHA256SUMS)
             exit 0
           fi
           notes="docs/releases/${tag#v}.md"
           if [[ -f "$notes" ]]; then args=(--notes-file "$notes"); else args=(--generate-notes); fi
-          gh release create "$tag" dist/CrossFitClock.xtapp dist/SHA256SUMS \
+          gh release create "$tag" dist/CrossFitClock.xtapp dist/SHA256SUMS dist/THIRD-PARTY-NOTICES.txt \
             --verify-tag --title "CrossFit Clock ${tag#v}" "${args[@]}"

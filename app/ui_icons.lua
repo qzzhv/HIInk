@@ -1,4 +1,5 @@
--- Material Icons by Google. Glyphs rasterized by tools/build_panel_labels.py.
+-- Material Icons. Copyright 2018 Google, Inc. All Rights Reserved.
+-- Six glyphs rasterized for the reader by tools/build_panel_labels.py.
 --[[
 Apache License
                            Version 2.0, January 2004

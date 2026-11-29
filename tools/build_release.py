@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,8 +30,11 @@ def main():
             raise ValueError(f"unexpected {field} in package")
     if info["header"]["total_size"] != package.stat().st_size:
         raise ValueError("incomplete package")
-    digest = hashlib.sha256(package.read_bytes()).hexdigest()
-    (args.output / "SHA256SUMS").write_text(f"{digest}  {package.name}\n")
+    notices = args.output / "THIRD-PARTY-NOTICES.txt"
+    shutil.copyfile(ROOT / "app/data" / notices.name, notices)
+    checksums = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
+                 for path in (package, notices)]
+    (args.output / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
 
 
 if __name__ == "__main__":

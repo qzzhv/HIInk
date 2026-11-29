@@ -10,7 +10,8 @@ local wodPage=1
 local fields = {
   homeWod={0,#wods,1,0}, orientation={1,2,1,1},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
-  cap={0,90,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10}, tabRounds={1,30,1,8},
+  cap={0,90,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10},
+  tabRounds={1,30,1,8}, tabWork={1,300,1,20}, tabRest={0,300,1,10},
   stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
   stationRest={0,300,15,60}, splitRounds={1,15,1,5}, splitRest={0,300,15,180}
 }
@@ -46,7 +47,7 @@ local function duration()
   if plan.mode==1 then return plan.minutes*60 end
   if plan.mode==2 and plan.cap>0 then return plan.cap*60 end
   if plan.mode==3 then return plan.emomRounds*plan.every end
-  if plan.mode==4 then return plan.tabRounds*30 end
+  if plan.mode==4 then return plan.tabRounds*(plan.tabWork+plan.tabRest) end
   if plan.mode==5 then
     return (plan.stations*plan.stationSecs+plan.stationRest)*plan.stationRounds-plan.stationRest
   end
@@ -96,11 +97,12 @@ local function face(ms)
     local offset=sec%cycle
     return string.format("%02d",r),s==0 and cycle-offset or plan.stationSecs-offset%plan.stationSecs,s==0,s==0 and "REST" or "WORK"
   end
-  local period=plan.mode==3 and plan.every or 30
+  local work=plan.mode==4 and plan.tabWork or plan.every
+  local period=work+(plan.mode==4 and plan.tabRest or 0)
   local offset=sec%period
   local round=string.format("%02d",floor(sec/period)+1)
-  if plan.mode==4 and offset>=20 then return round,30-offset,true,"REST" end
-  return round,(plan.mode==4 and 20 or period)-offset,false,"WORK"
+  if offset>=work then return round,period-offset,true,"REST" end
+  return round,work-offset,false,"WORK"
 end
 local function cancelAlarm()
   if alarm then alarm:cancel(); alarm=nil end
@@ -177,13 +179,13 @@ end
 
 
 local modeFields = {
-  {"minutes"}, {"cap"}, {"emomRounds","every"}, {"tabRounds"},
+  {"minutes"}, {"cap"}, {"emomRounds","every"}, {"tabWork","tabRest","tabRounds"},
   {"stationRounds","stations","stationSecs","stationRest"}, {"splitRounds","splitRest"}
 }
 local fieldLabels = {
   minutes={"Длительность","Duration"}, cap={"Лимит времени","Time cap"},
   emomRounds={"Раунды","Rounds"}, every={"Интервал","Interval"},
-  tabRounds={"Раунды","Rounds"}, stations={"Станции","Stations"},
+  tabWork={"Работа","Work"}, tabRest={"Отдых","Rest"}, tabRounds={"Раунды","Rounds"}, stations={"Станции","Stations"},
   stationRounds={"Раунды","Rounds"}, stationSecs={"На станцию","Per station"},
   stationRest={"Отдых между раундами","Rest between rounds"}, splitRounds={"Раунды","Rounds"},
   splitRest={"Отдых между раундами","Rest between rounds"}, prep={"До старта","Countdown"}
@@ -192,7 +194,7 @@ local modeHints = {
   {"Максимум кругов за отведённое время", "Complete as many rounds as possible"},
   {"Заверши тренировку и отметь финиш", "Finish the workout and record your time"},
   {"Начинай новый раунд по сигналу таймера", "Start a round at the beginning of each interval"},
-  {"20 секунд работы, 10 секунд отдыха", "20 seconds of work, 10 seconds of rest"},
+  {"Интервалы работы и отдыха", "Work and rest intervals"},
   {"Отдых после всех станций раунда", "Rest after completing every station in a round"},
   {"Отмечай финиш каждого раунда", "Record each round as you finish it"}
 }
@@ -200,7 +202,7 @@ local function fieldValue(key)
   local n = cfg[key]
   if key == "cap" and n == 0 then return tr("Без лимита","No cap") end
   if key == "minutes" or key == "cap" then return n..tr(" мин"," min") end
-  if key == "prep" then return n..tr(" с"," s") end
+  if key == "prep" or key == "tabWork" or key == "tabRest" then return n..tr(" с"," s") end
   if key == "every" or key == "stationSecs" or key == "stationRest" or key == "splitRest" then
     return mmss(n)
   end
@@ -266,7 +268,8 @@ local function preview(mode,v)
   elseif mode==3 then
     return v.every,tr("Интервал","Interval"),tr("Раундов  ","Rounds  ")..v.emomRounds
   elseif mode==4 then
-    return 20,tr("Работа / отдых","Work / rest"),v.tabRounds..tr(" × 20 / 10 с"," × 20 / 10 s")
+    return v.tabWork,tr("Работа / отдых","Work / rest"),
+      v.tabRounds.." × "..v.tabWork.." / "..v.tabRest..tr(" с"," s")
   elseif mode==5 then
     return v.stationSecs,tr("На станцию","Per station"),v.stationRounds.." × "..v.stations..tr(" станц."," stations")
   end
@@ -364,7 +367,7 @@ local function drawNumber(c,g,w,h)
   local unit=""
   if editField=="cap" or editField=="minutes" then unit=tr(" мин"," min")
   elseif editField=="prep" or editField=="every" or editField=="stationSecs" or
-    editField=="stationRest" or editField=="splitRest" then unit=tr(" с"," s") end
+    editField=="stationRest" or editField=="splitRest" or editField=="tabWork" or editField=="tabRest" then unit=tr(" с"," s") end
   local m,gap=18,8
   local y=86
   local kw=w>h and floor(w*.45) or w-2*m

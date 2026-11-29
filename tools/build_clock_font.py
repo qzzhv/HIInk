@@ -114,7 +114,9 @@ def write_bdf(glyphs):
             bitmap = mask.resize((w,h),Image.Resampling.NEAREST)
             rows.extend(bitmap.crop((0,y,w,y+1)).tobytes().hex().upper() for y in range(h))
         rows.append("ENDCHAR")
-    (ROOT / "fonts/ClockSegment.bdf").write_text("\n".join([*rows,"ENDFONT",""]))
+    target = ROOT / "build/ClockSegment.bdf"
+    target.parent.mkdir(exist_ok=True)
+    target.write_text("\n".join([*rows,"ENDFONT",""]))
 
 
 if __name__ == "__main__":
