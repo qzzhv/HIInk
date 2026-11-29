@@ -23,7 +23,8 @@ function c.clock:millis() return ms % 4294967296 end
 function c.storage:read(key) return prefs[key] end
 function c.storage:write(key,value) prefs[key]=value end
 function c.device:keep_awake(value) lease=value end
-function c:invalidate() end
+local redraws=0
+function c:invalidate() redraws=redraws+1 end
 function c:after(delay,fn)
   assert(not timer and delay>0 and delay<=1000)
   local entry={due=ms+delay,fn=fn}
@@ -516,6 +517,15 @@ end
 for _,face in ipairs(require("panel_font")) do
   for name in pairs(face.widths) do assert(name=="WORK" or name=="REST") end
 end
+-- Ignored input must not wake the e-ink panel or reschedule the next tick.
+loadApp({["settings.txt"]="prep=0"})
+tap("primary")
+local previousAlarm,previousRedraws=timer,redraws
+tap("count","swipe_left")
+on_input(c,{type="key",key="unknown",phase="up"})
+assert(timer==previousAlarm and redraws==previousRedraws)
+tap("count"); assert(redraws==previousRedraws+1)
+check("01",720,false,"WORK")
 -- Save two full Tabata variants, recall either after power cycling, and keep modes isolated.
 loadApp({["settings.txt"]="prep=0"})
 tap("mode4"); tap("editHome"); tap("+tabWork"); tap("-tabRest")

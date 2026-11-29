@@ -62,9 +62,8 @@ local function stationAt(ms)
 end
 local function scoredRounds()
   if plan.mode~=5 or bank<0 then return 0 end
-  if result=="FINISH" then return plan.stationRounds end
-  local round,station=stationAt(bank)
-  return station==0 and round or math.min(round,plan.stationRounds)
+  local round=stationAt(bank)
+  return round
 end
 local function sync(now)
   local ms=elapsed(now)
@@ -129,8 +128,9 @@ local function rect(g,x,y,w,h,color)
   g:rect(floor(x),floor(y),floor(w),floor(h),ink[color])
 end
 local function drawRuns(g,x,y,runs,color)
+  local brush=ink[color]
   for i=1,#runs,4 do
-    rect(g,x+runs[i],y+runs[i+1],runs[i+2],runs[i+3],color)
+    g:rect(x+runs[i],y+runs[i+1],runs[i+2],runs[i+3],brush)
   end
 end
 local function drawIcon(g,icon,cx,cy,color)
@@ -222,30 +222,38 @@ local function menuField(c,g,w,y,key)
   button(c,g,w-m-side,y,side,side,"+","+"..key,15)
 end
 
--- All outlines and advances are generated once, including the letters in Pr, UP and En.
+-- Each cell keeps its segment polygons until the size or pixel origin changes.
+local digitCells={}
+local function snap(v,extent,pixels,scale)
+  if v>extent/2 then return pixels-floor((extent-v)*scale+.5) end
+  return floor(v*scale+.5)
+end
 local function solidDigits(g,value,x,y,w,h,color)
   local units=-clockFont.tracking
   for ch in value:gmatch(".") do units=units+clockFont.glyphs[ch].advance end
   local scale=math.min(w/units,h/clockFont.height)
-  x,y=x+(w-units*scale)/2,y+(h-clockFont.height*scale)/2
+  x=x+(w-units*scale)/2
+  local originY=floor(y+(h-clockFont.height*scale)/2+.5)
   local contours=clockFont.gap*scale<2 and clockFont.smallContours or clockFont.contours
-  local cellW=floor(clockFont.width*scale+.5)
-  local cellH=floor(clockFont.height*scale+.5)
-  local originY=floor(y+.5)
-  -- Snap the two halves about the same pixel centre, independently of the pen position.
-  local function grid(v,extent,pixels)
-    if v>extent/2 then return pixels-floor((extent-v)*scale+.5) end
-    return floor(v*scale+.5)
-  end
-  for ch in value:gmatch(".") do
-    local glyph=clockFont.glyphs[ch]
+  local cellW,cellH=floor(clockFont.width*scale+.5),floor(clockFont.height*scale+.5)
+  for i=1,#value do
+    local glyph=clockFont.glyphs[value:sub(i,i)]
     local originX=floor(x+.5)
-    for _,index in ipairs(glyph.paths) do
-      local vertices=contours[index]
-      local path={}
-      for i=1,#vertices,2 do
-        path[i]=originX+grid(vertices[i],clockFont.width,cellW)
-        path[i+1]=originY+grid(vertices[i+1],clockFont.height,cellH)
+    local cell=digitCells[i]
+    if not cell or cell.x~=originX or cell.y~=originY or cell.scale~=scale then
+      cell={x=originX,y=originY,scale=scale}
+      digitCells[i]=cell
+    end
+    for _,id in ipairs(glyph.paths) do
+      local path=cell[id]
+      if not path then
+        local vertices=contours[id]
+        path={}
+        for j=1,#vertices,2 do
+          path[j]=originX+snap(vertices[j],clockFont.width,cellW,scale)
+          path[j+1]=originY+snap(vertices[j+1],clockFont.height,cellH,scale)
+        end
+        cell[id]=path
       end
       g:polygon(path,ink[color])
     end
@@ -778,7 +786,6 @@ local function back(now)
       if replaceSlot then replaceSlot=nil else page=presetParent end
     elseif page=="number" then page,editField=valueParent,nil
     elseif page=="card" then page,wodIndex=cardParent,nil
-    elseif page=="setup" then page="home"
     else page="home" end
   elseif stage=="running" then bank,stage=elapsed(now),"paused"
   else returnToSetup() end
@@ -788,40 +795,43 @@ local function applyOrientation(c)
   buttons={}
   c.screen:set_orientation(cfg.orientation==2 and "portrait" or "landscape")
 end
+local function handlePreset(c,id)
+  local slot=tonumber(id:match("^storeSlot([123])$"))
+  local use=tonumber(id:match("^useSlot([123])$"))
+  if id=="cancelReplace" then replaceSlot=nil
+  elseif use then
+    local v=savedSlots[presetStore.index(cfg.mode,use)]
+    if v then
+      for _,key in ipairs(modeFields[cfg.mode]) do cfg[key]=v[key] end
+      pcall(save,c); page,wodIndex="home",nil
+    end
+  elseif id=="confirmReplace" or slot then
+    if slot and savedSlots[presetStore.index(cfg.mode,slot)] then replaceSlot=slot
+    else
+      slot=slot or replaceSlot
+      if slot then
+        local ok=presetStore.save(c.storage,savedSlots,modeFields,cfg.mode,slot,cfg)
+        presetNotice=ok and (tr("Сохранён пресет ","Saved preset ")..slot) or tr("Ошибка сохранения","Could not save preset")
+        replaceSlot=nil
+      end
+    end
+  end
+end
 local function action(c,id,now)
-  if id=="back" then return back(now) end
+  if id=="back" then back(now); return end
   if scoreRound then
     local digit=id:match("^digit(%d)$")
     if digit and #scoreDraft<4 then scoreDraft=scoreDraft..digit
     elseif id=="erase" then scoreDraft=scoreDraft:sub(1,-2)
     elseif id=="saveScore" then scores[scoreRound]=tonumber(scoreDraft); scoreRound=nil
     elseif id=="cancelScore" then scoreRound=nil end
-    return true
+    return
   end
   if stage=="setup" then
     if id=="savedPresets" and (page=="home" or page=="setup") and cfg.homeWod==0 then
       presetParent,page,replaceSlot,presetNotice=page,"presets",nil,nil
     elseif page=="presets" then
-      local slot=tonumber(id:match("^storeSlot([123])$"))
-      local use=tonumber(id:match("^useSlot([123])$"))
-      if id=="cancelReplace" then replaceSlot=nil
-      elseif use then
-        local v=savedSlots[presetStore.index(cfg.mode,use)]
-        if v then
-          for _,key in ipairs(modeFields[cfg.mode]) do cfg[key]=v[key] end
-          pcall(save,c); page,wodIndex="home",nil
-        end
-      elseif id=="confirmReplace" or slot then
-        if slot and savedSlots[presetStore.index(cfg.mode,slot)] then replaceSlot=slot
-        else
-          slot=slot or replaceSlot
-          if slot then
-            local ok=presetStore.save(c.storage,savedSlots,modeFields,cfg.mode,slot,cfg)
-            presetNotice=ok and (tr("Сохранён пресет ","Saved preset ")..slot) or tr("Ошибка сохранения","Could not save preset")
-            replaceSlot=nil
-          end
-        end
-      end
+      handlePreset(c,id)
     elseif page=="number" then
       local digit=id:match("^value(%d)$")
       if digit then
@@ -881,7 +891,7 @@ local function action(c,id,now)
         pcall(save,c)
       end
     end
-    return true
+    return
   end
   local ms=elapsed(now)
   local score=tonumber(id:match("^score(%d+)$"))
@@ -905,7 +915,6 @@ local function action(c,id,now)
     elseif stage=="running" then markRound(ms) end
   elseif (id=="count" or id=="lapKey") and stage=="running" then markRound(ms)
   elseif id=="undo" and stage=="running" and plan.mode==1 then laps=math.max(0,laps-1) end
-  return true
 end
 function on_draw(c,g)
   buttons={}
@@ -923,20 +932,23 @@ function on_input(c,ev)
   local previous,editing=stage,scoreRound
   sync(now)
   if previous~=stage or editing~=scoreRound then update(c); return true end
-  local handled=true
+  local id
   if ev.type=="key" then
-    if ev.key=="back" then handled=back(now)
-    elseif ev.key=="up" or ev.key=="ok" then action(c,"primary",now)
-    elseif ev.key=="down" and stage~="setup" then action(c,"secondary",now) end
+    if ev.key=="back" then
+      if not back(now) then return false end
+      update(c)
+      return true
+    elseif ev.key=="up" or ev.key=="ok" then id="primary"
+    elseif ev.key=="down" and stage~="setup" then id="secondary" end
   elseif ev.type=="pointer" and not (ev.gesture and ev.gesture:match("^swipe")) then
     for _,b in ipairs(buttons) do
       if ev.x>=b.x and ev.x<b.x+b.w and ev.y>=b.y and ev.y<b.y+b.h then
-        action(c,b.id,now); break
+        id=b.id; break
       end
     end
   end
-  update(c)
-  return handled
+  if id then action(c,id,now); update(c) end
+  return true
 end
 function on_load(c)
   loadSettings(c); savedSlots=presetStore.load(c.storage,modeFields,fields); applyOrientation(c); update(c)
@@ -945,6 +957,7 @@ function on_resume(c)
   applyOrientation(c); update(c)
 end
 function on_leave(c)
+  digitCells={}
   cancelAlarm()
   if awakeAt and c and c.device then c.device:keep_awake(0) end
   awakeAt=nil
