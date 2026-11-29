@@ -234,6 +234,10 @@ local function returnHome()
 end
 
 loadApp({})
+assert(visible("Settings") and c.screen.orientation=="landscape","first launch must be English and landscape")
+tap("settings"); tap("ru"); tap("portrait"); back(); loadApp()
+assert(visible("Настройки") and c.screen.orientation=="portrait","saved preferences lost on reload")
+tap("settings"); tap("landscape"); back()
 checkDigitPlate()
 assert(not timer and key("back")==false and visible("Настройки") and visible("HIInk"))
 draw("home")
@@ -322,7 +326,7 @@ on_leave(c); assert(not timer and lease==0)
 
 -- Load a settings file written before languages and the WOD library existed.
 loadApp({["settings.txt"]="mode=3\nprep=0\nminutes=9\ncap=3\nevery=45\nemomRounds=4\ntabRounds=1"})
-assert(visible("Настройки"))
+assert(visible("Settings") and c.screen.orientation=="landscape")
 tap("settings"); tap("en"); back()
 wod(1); assert(visible("Cindy")); tap("primary")
 check("00",1200,false,"WORK")
@@ -399,7 +403,7 @@ quick(6); tap("primary"); advance(1000); tap("count"); check("02",180,true,"REST
 back(); tap("secondary"); returnHome()
 
 -- Match the approved AMRAP frame through the same taps and clock as the reader.
-loadApp({["settings.txt"]="prep=0"})
+loadApp({["settings.txt"]="prep=0\nlanguage=1"})
 quick(1); tap("primary")
 tap("lapKey"); tap("count"); key("down"); advance(198000)
 check("03",522,false,"WORK"); checkSegments(false); draw("amrap")
@@ -409,7 +413,7 @@ tap("primary"); tap("undo"); check("02",522,false,"WORK")
 back(); tap("secondary"); returnHome()
 
 -- Count the actual pointer releases from home, including a restarted app and a benchmark.
-loadApp({["settings.txt"]="prep=0"})
+loadApp({["settings.txt"]="prep=0\nlanguage=1"})
 tap("primary"); check("00",720,false,"WORK")
 back(); tap("secondary"); returnHome()
 tap("mode3"); tap("primary"); check("01",60,false,"WORK")
@@ -436,7 +440,7 @@ loadApp(); tap("mode2"); tap("customPreset"); tap("value1"); tap("value5"); tap(
 assert(button("wods") and not timer); tap("primary"); advance(900000); check("En",900,false,"TIME CAP")
 
 -- Legacy settings gain classic intervals. Editing uses the same controls as other timers.
-loadApp({["settings.txt"]="mode=4\nprep=0\ntabRounds=2"})
+loadApp({["settings.txt"]="mode=4\nprep=0\ntabRounds=2\nlanguage=1"})
 assert(visible("2 × 20 / 10 с"))
 tap("editHome"); tap("+tabWork"); tap("fieldtabWork"); tap("value3"); tap("value5"); tap("applyValue")
 tap("-tabRest"); back(); loadApp(); assert(visible("2 × 35 / 9 с"))
@@ -454,7 +458,7 @@ tap("editHome"); assert(visible("Work") and visible("Rest") and visible("Rounds"
 local names={"Cindy","Fran","Chelsea","Fight Gone Bad","Hope","Barbara",
   "Helen","Grace","Isabel","Annie","Angie","Mary"}
 for id,name in ipairs(names) do
-  loadApp({["settings.txt"]="prep=0"})
+  loadApp({["settings.txt"]="prep=0\nlanguage=1"})
   wod(id); assert(visible(name) and not timer)
   back(); assert(button("runWod"..id)); tap("runWod"..id); assert(visible(name) and timer)
   if id>=7 then
@@ -467,7 +471,7 @@ for id,name in ipairs(names) do
   loadApp(); assert(visible(name)); key("up"); assert(visible(name) and timer)
 end
 
-loadApp({["settings.txt"]="prep=0"})
+loadApp({["settings.txt"]="prep=0\nlanguage=1"})
 assert(c.screen.orientation=="landscape")
 tap("settings"); tap("portrait")
 assert(visible("Портретная") and c.screen.width==480)
@@ -481,7 +485,7 @@ check("01",10,true,"REST"); checkLampType(); checkRail(8,1); draw("portrait-rest
 on_leave(c); assert(not timer and lease==0)
 loadApp(); tap("settings"); tap("landscape"); assert(c.screen.width==800)
 back(); loadApp(); assert(c.screen.orientation=="landscape")
-loadApp({["settings.txt"]="orientation=9"}); assert(c.screen.orientation=="landscape")
+loadApp({["settings.txt"]="orientation=9\nlanguage=9"}); assert(c.screen.orientation=="landscape" and visible("Settings"))
 
 loadApp({["settings.txt"]="orientation=2\nprep=0\ntabRounds=30"})
 quick(4); tap("primary"); checkRail(30,1)

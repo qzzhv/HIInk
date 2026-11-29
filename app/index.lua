@@ -9,7 +9,7 @@ local wodPages=math.ceil(#wods/wodsPerPage)
 local wodPage=1
 local fields = {
   homeWod={0,#wods,1,0}, orientation={1,2,1,1},
-  mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
+  mode={1,6,1,1}, language={1,2,1,2}, prep={0,30,5,10}, minutes={1,90,1,12},
   cap={0,90,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10},
   tabRounds={1,30,1,8}, tabWork={1,300,1,20}, tabRest={0,300,1,10},
   stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
