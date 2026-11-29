@@ -1,10 +1,10 @@
-# Round Clock
+# CrossFit Clock
 
 Горизонтальный кроссфит-таймер для XTEINK X4 Pro с официальной прошивкой XTOS Licorice и поддержкой InkApp API 2.18 или новее. Табло обновляет секунды, слева показывает номер раунда или режим. На отдыхе весь экран становится чёрным, на работе возвращается светлый фон.
 
 ## Установка
 
-Скопируй `RoundClock.xtapp` на microSD. На читалке открой **All Files → All**, нажми на файл и выбери **Install**. Затем открой **Ink App → Round Clock**.
+Скопируй `CrossFitClock.xtapp` на microSD. На читалке открой **All Files → All**, нажми на файл и выбери **Install**. Затем открой **Ink App → CrossFit Clock**.
 
 ## Тренировка
 
@@ -28,5 +28,5 @@
 ```sh
 git clone https://github.com/omer-faruq-xteink/touch-licorice-apps.git
 git -C touch-licorice-apps checkout e8309e49be1a98a5d664cd1247a0500e68237e7f
-python3 touch-licorice-apps/xtpack.py app -o RoundClock.xtapp
+python3 touch-licorice-apps/xtpack.py app -o CrossFitClock.xtapp
 ```

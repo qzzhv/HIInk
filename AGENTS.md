@@ -1,4 +1,4 @@
-# RoundClock
+# CrossFit Clock
 
 В рабочей папке Xteink X4 Pro сначала прочитай общие инструкции `../../AGENTS.md`. Из корня этого репозитория ищи по общему графу командой `graphify query "термин" --graph ../../graphify-out/graph.json`. Обновляй его командой `graphify update .` из общей папки.
 

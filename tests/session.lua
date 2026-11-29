@@ -1,4 +1,4 @@
--- Run from the RoundClock directory with Lua 5.4+. Exercises public XTApp callbacks
+-- Run from the CrossFitClock directory with Lua 5.4+. Exercises public XTApp callbacks
 -- on a virtual clock. Set SNAPSHOTS to a directory to record real draw commands.
 local source = "app/index.lua"
 local function upvalue(fn, name)

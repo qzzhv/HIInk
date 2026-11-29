@@ -1,4 +1,4 @@
--- Round Clock for XTEINK X4 Pro / XTOS Licorice.
+-- CrossFit Clock for XTEINK X4 Pro / XTOS Licorice.
 local modes = {"AMRAP", "FOR TIME", "EMOM", "TABATA"}
 local fields = {
   mode = {1, 4, 1, 1}, prep = {0, 30, 5, 10}, minutes = {1, 90, 1, 12},
@@ -192,7 +192,7 @@ local function button(c,g,x,y,w,h,title,id,fg,selected)
 end
 local function setup(c,g,w,h)
   local m, gap = 18, 8
-  label(c,g,m,10,"ROUND CLOCK","large",15)
+  label(c,g,m,10,"CROSSFIT CLOCK","large",15)
   local tabsY, tabsH = 59, 53
   local tabW = floor((w-2*m-3*gap)/4)
   for i,title in ipairs(modes) do
