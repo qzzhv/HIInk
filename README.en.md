@@ -1,0 +1,76 @@
+<img align="right" src="docs/design/logo.png" width="80" height="80" alt="HIInk timer showing 00:30" />
+
+# HIInk — HIIT & WOD Timer
+
+[Русский](README.md) · **English**
+
+Turn your **Xteink X4 Pro** into a gym clock. Start your saved workout with one press, or tap anywhere on the clock face to count a round in AMRAP. All six timers and 12 benchmark workouts run offline.
+
+**[Download HIInk.xtapp](https://github.com/qzzhv/HIInk/releases/latest/download/HIInk.xtapp)** · [Installation](#installation) · [All releases](https://github.com/qzzhv/HIInk/releases)
+
+For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.18** or later.
+
+![A landscape Tabata session changes from a light work screen to a dark rest screen. A second cell fills when round two begins.](docs/design/tabata.gif)
+
+In Tabata, the round is on the left and the time until the next phase is on the right. The whole screen goes dark for rest. One cell at the top fills as each round starts.
+
+## Installation
+
+1. Copy the downloaded `HIInk.xtapp` file to your reader’s microSD card.
+2. On the reader, open **All Files → All**, select the file, then choose **Install**.
+3. Open **Ink App → HIInk**. The first launch uses English and landscape orientation. Open **Settings** to switch to Russian, rotate the screen or change the countdown before a workout.
+
+Installing HIInk over CrossFit Clock keeps your settings. Keep the app open during your workout. [Portrait screenshots](docs/design/portrait.png)
+
+## Start a workout
+
+- **Repeat your last workout.** Tap **Start** or press the upper side button. HIInk remembers your choice.
+- **Choose another timer.** Tap its name and then **Start**. Pick a preset or enter a value. In Tabata, **Adjust** lets you change work time, rest time and the number of rounds.
+- **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
+
+<details>
+<summary>Watch a round being counted and undone in portrait mode (Russian UI)</summary>
+
+<img src="docs/design/amrap.gif" width="320" alt="An AMRAP session starts in portrait. The athlete logs two rounds, undoes the second and pauses the clock." />
+
+</details>
+
+## Six timers
+
+| Timer | How it works |
+| --- | --- |
+| AMRAP | Complete as many rounds as possible before the countdown ends. Tap to log each one. |
+| For Time | Race the clock and tap **Finish** after your last rep. Set a time cap if you want one. |
+| EMOM | Start a new interval on a schedule. Choose the interval length and number of rounds. |
+| Tabata | Alternate work and rest. The default is eight rounds of 20 seconds on and 10 seconds off. |
+| Stations | Move between stations on the clock, rest between rounds and record each round’s score. |
+| Each Round for Time | Time each round separately, take a timed rest and review the splits at the finish. |
+
+**12 benchmark WODs (workouts of the day).** Choose from Cindy, Fran, Chelsea, Fight Gone Bad, Hope, Barbara, Helen, Grace, Isabel, Annie, Angie and Mary. Tap a name to see the movements or tap **Start** beside it to begin immediately. [Workout reference](https://www.crossfit.com/faq)
+
+<details>
+<summary>Development and builds</summary>
+
+The app, segment font, manifest and icon live in `app/`. To preview the app, choose **Folder…** in inkemu and select `app/`. Run `lua5.4 tests/session.lua` from the repository root to exercise the timers and controls. [Open inkemu](https://ermakov-oleg.github.io/inkemu/)
+
+The clock uses a 13-segment grid for digits and the Pr, UP and En indicators. Run `python3 tools/build_clock_font.py` to generate the device outlines and `build/ClockSegment.bdf`. At full size the segments have a four-pixel gap. A separate outline keeps segments distinct in small previews.
+
+The menus and WORK/REST labels use Roboto Condensed SemiBold (600) in both languages. Six Material Icons cover playback, counting and page navigation. The fonts and their licenses live in `fonts/`. Rebuild menu glyphs with `python3 tools/build_menu_font.py` (fonttools), and panel labels and icons with `python3 tools/build_panel_labels.py` (Pillow). [Roboto Condensed](https://fonts.google.com/specimen/Roboto+Condensed) · [Material Icons](https://developers.google.com/fonts/docs/material_icons)
+
+To build an installable package, use Python with `cryptography` and `Pillow` and the pinned XTApp packer.
+
+```sh
+git clone https://github.com/omer-faruq-xteink/touch-licorice-apps.git .packer
+git -C .packer checkout e8309e49be1a98a5d664cd1247a0500e68237e7f
+python3 tools/build_release.py --packer .packer/xtpack.py
+```
+
+### Releases
+
+GitHub Actions tests and builds pull requests and changes to `main`. To publish, update the version in `app/manifest.json`, push the change to `main`, then push a matching version tag on that commit. Release notes go in `docs/releases/<version>.md`. The workflow attaches `HIInk.xtapp`, SHA-256 checksums and third-party notices. For a manual run, select the release tag in **Actions → Build and release → Run workflow**.
+
+For the same local check, pass the current tag to the builder, for example `python3 tools/build_release.py --packer .packer/xtpack.py --tag v1.6.1`. Outputs go to `dist/`. [Release history](https://github.com/qzzhv/HIInk/releases) · [Product specification (Russian)](SPEC.md) · [Publication notes (Russian)](docs/publication.md)
+
+</details>
+
+[Report a bug or suggest an idea](https://github.com/qzzhv/HIInk/issues) · [Code license (MIT)](LICENSE) · [Font and icon notices](app/data/THIRD-PARTY-NOTICES.txt)
