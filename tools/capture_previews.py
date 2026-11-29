@@ -56,7 +56,6 @@ def capture(state_dir, language):
     start = word("Start", "Старт")
     tabata = word("Tabata", "Табата")
     adjust = word("Adjust", "Изменить")
-    presets = word("My presets", "Мои пресеты")
 
     emu = launch("tabata")
     home = shot(emu)
@@ -121,18 +120,15 @@ def capture(state_dir, language):
     emu = launch("presets")
     emu.tap_text(tabata)
     emu.tap_text(adjust)
-    emu.tap_text(presets)
-    emu.tap_text(word("Save to preset 1", "Сохранить в пресет 1"))
-    emu.tap_text(back)
     for old, new in [(word("20 s", "20 с"), "40"), (word("10 s", "10 с"), "20"), ("8", "6")]:
         emu.tap_text(old)
         for digit in new:
             emu.tap_text(digit)
         emu.tap_text(word("Done", "Готово"))
-    emu.tap_text(presets)
-    emu.tap_text(word("Save to preset 2", "Сохранить в пресет 2"))
-    assert emu.has_text(word("2   6 × 40/20 s", "2   6 × 40/20 с"))
-    shot(emu).save(DESIGN / f"presets-{language}.png")
+    editor = shot(emu)
+    emu.tap_text(word("Save", "Сохранить"))
+    assert emu.has_text(word("6 × 40 / 20 s", "6 × 40 / 20 с")) and emu.has_text("6")
+    grid(f"presets-{language}.png", [[editor], [shot(emu)]])
 
 
 if __name__ == "__main__":

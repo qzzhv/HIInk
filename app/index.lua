@@ -4,7 +4,7 @@ local panelFont=require("panel_font")
 local icons=require("ui_icons")
 local wods=require("workouts")
 local presetStore=require("saved_presets")
-local savedSlots,presetParent,replaceSlot,presetNotice={},"home",nil,nil
+local savedSlots,editor,saveError
 local wodsPerPage=6
 local wodPages=math.ceil(#wods/wodsPerPage)
 local wodPage=1
@@ -16,6 +16,8 @@ local fields = {
   stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
   stationRest={0,300,15,60}, splitRounds={1,15,1,5}, splitRest={0,300,15,180}
 }
+-- 0 selects Custom. Older settings have no slot identity.
+for mode=1,6 do fields["preset"..mode]={0,presetStore.perMode,1} end
 local cfg = {}
 for k,s in pairs(fields) do cfg[k]=s[4] end
 local page, stage, wodIndex = "home","setup",nil
@@ -37,10 +39,11 @@ end
 local function loadSettings(c)
   local ok,data=pcall(function() return c.storage:read("settings.txt") end)
   if not ok or type(data)~="string" then return end
-  for k,raw in data:gmatch("(%a+)=(%d+)") do
+  for k,raw in data:gmatch("(%a+%d*)=(%d+)") do
     local spec,v=fields[k],tonumber(raw)
     if spec and v>=spec[1] and v<=spec[2] and (v-spec[1])%spec[3]==0 then cfg[k]=v end
   end
+  return true
 end
 local function since(now,start) return (now-0.0-start)%4294967296.0 end
 local function elapsed(now) return bank+(stage=="running" and since(now,anchor) or 0) end
@@ -197,16 +200,8 @@ local fieldLabels = {
   stationRest={"Отдых между раундами","Rest between rounds"}, splitRounds={"Раунды","Rounds"},
   splitRest={"Отдых между раундами","Rest between rounds"}, prep={"До старта","Countdown"}
 }
-local modeHints = {
-  {"Максимум кругов за отведённое время", "Complete as many rounds as possible"},
-  {"Заверши тренировку и отметь финиш", "Finish the workout and record your time"},
-  {"Начинай новый раунд по сигналу таймера", "Start a round at the beginning of each interval"},
-  {"Интервалы работы и отдыха", "Work and rest intervals"},
-  {"Отдых после всех станций раунда", "Rest after completing every station in a round"},
-  {"Отмечай финиш каждого раунда", "Record each round as you finish it"}
-}
 local function fieldValue(key)
-  local n = cfg[key]
+  local n = (editor or cfg)[key]
   if key == "cap" and n == 0 then return tr("Без лимита","No cap") end
   if key == "minutes" or key == "cap" then return n..tr(" мин"," min") end
   if key == "prep" or key == "tabWork" or key == "tabRest" then return n..tr(" с"," s") end
@@ -264,7 +259,7 @@ local function solidDigits(g,value,x,y,w,h,color)
   end
 end
 
--- Presets change one visible field; all other values remain as configured.
+-- Each quick button starts with the factory parameters and its own primary value.
 local presets={
   {key="minutes",values={10,15,20}},
   {key="cap",values={0,10,20}},
@@ -301,45 +296,25 @@ local function startButton(c,g,x,y,w,h,id)
   label(c,g,left+icon.width+gap,y+(h-lineHeight(c,"large"))/2,name,"large",0)
   hit(x,y,w,h,id)
 end
-local function presetSummary(mode,v)
-  if mode==1 then return v.minutes..tr(" мин"," min") end
-  if mode==2 then return v.cap==0 and tr("Без лимита","No cap") or v.cap..tr(" мин"," min") end
-  if mode==3 then return v.emomRounds.." × "..mmss(v.every) end
-  if mode==4 then return v.tabRounds.." × "..v.tabWork.."/"..v.tabRest..tr(" с"," s") end
-  if mode==5 then
-    return v.stationRounds.." × "..v.stations.." × "..mmss(v.stationSecs).."  + "..mmss(v.stationRest)
-  end
-  return v.splitRounds..tr(" раунд. + "," rounds + ")..mmss(v.splitRest)
+local function presetValue(mode,slot,key)
+  local saved=savedSlots[presetStore.index(mode,slot)]
+  if saved then return saved[key] end
+  local factory=presets[mode]
+  return key==factory.key and factory.values[slot] or fields[key][4]
 end
-
-local function drawPresets(c,g,w,h)
-  local m,gap=18,10
-  local mode=cfg.mode
-  fitLabel(c,g,m,90,modeName(mode).."   "..presetSummary(mode,cfg),"medium",15,nil,w-2*m)
-  if replaceSlot then
-    label(c,g,m,156,tr("Заменить пресет ","Replace preset ")..replaceSlot.."?","large",15)
-    local old=savedSlots[presetStore.index(mode,replaceSlot)]
-    fitLabel(c,g,m,215,tr("Было: ","Saved: ")..presetSummary(mode,old),"medium",15,nil,w-2*m)
-    fitLabel(c,g,m,257,tr("Стало: ","New: ")..presetSummary(mode,cfg),"medium",15,nil,w-2*m)
-    local half=floor((w-2*m-gap)/2)
-    button(c,g,m,h-74,half,56,tr("Отмена","Cancel"),"cancelReplace",15)
-    button(c,g,m+half+gap,h-74,half,56,tr("Заменить","Replace"),"confirmReplace",15)
-    return
+local function matchesPreset(mode,slot,values)
+  for _,key in ipairs(modeFields[mode]) do
+    if values[key]~=presetValue(mode,slot,key) then return false end
   end
-  local actionWidth=math.min(160,floor(w*.28))
-  local titleWidth=w-2*m-actionWidth-gap
-  for n=1,presetStore.perMode do
-    local values=savedSlots[presetStore.index(mode,n)]
-    local y=146+(n-1)*75
-    if values then
-      button(c,g,m,y,titleWidth,58,n.."   "..presetSummary(mode,values),"useSlot"..n,15)
-      button(c,g,m+titleWidth+gap,y,actionWidth,58,tr("Заменить","Replace"),"storeSlot"..n,15)
-    else
-      button(c,g,m,y,w-2*m,58,tr("Сохранить в пресет ","Save to preset ")..n,"storeSlot"..n,15)
-    end
-  end
-  local hint=presetNotice or tr("Коснись пресета для выбора","Tap a saved preset to select it")
-  fitLabel(c,g,m,383,hint,"medium",15,nil,w-2*m)
+  return true
+end
+local function selectPreset(mode,slot)
+  cfg["preset"..mode]=slot
+  for _,key in ipairs(modeFields[mode]) do cfg[key]=presetValue(mode,slot,key) end
+end
+local function openEditor()
+  page,editor,saveError="setup",{},nil
+  for _,key in ipairs(modeFields[cfg.mode]) do editor[key]=cfg[key] end
 end
 
 local function drawHome(c,g,w,h)
@@ -373,16 +348,17 @@ local function drawHome(c,g,w,h)
     local names=fieldLabels[p.key]
     local chipY=landscape and 306 or 267
     label(c,g,m,chipY-31,tr(names[1],names[2]),"small",15)
-    button(c,g,m+panel-121,chipY-43,121,39,tr("Пресеты","Presets"),"savedPresets",15)
     local cw=floor((panel-3*gap)/4)
-    for i,n in ipairs(p.values) do
+    local selected=cfg["preset"..mode]
+    for i=1,presetStore.perMode do
+      local n=presetValue(mode,i,p.key)
       local title=tostring(n)
       if p.key=="minutes" or p.key=="cap" then
         title=n==0 and tr("Без лимита","No cap") or n..tr(" мин"," min")
       end
-      button(c,g,m+(i-1)*(cw+gap),chipY,cw,48,title,"preset"..i,15,cfg[p.key]==n)
+      button(c,g,m+(i-1)*(cw+gap),chipY,cw,48,title,"preset"..i,15,selected==i)
     end
-    button(c,g,m+3*(cw+gap),chipY,cw,48,tr("Своё","Custom"),"customPreset",15)
+    button(c,g,m+3*(cw+gap),chipY,cw,48,tr("Своё","Custom"),"customPreset",15,selected==0)
   else
     for i=1,math.min(2,#wod.lines) do
       local line=wod.lines[i]
@@ -390,13 +366,9 @@ local function drawHome(c,g,w,h)
     end
   end
   local actionY=bottom-64
-  if wod or #modeFields[mode]>1 then
-    local editW=floor(panel*.41)
-    button(c,g,m,actionY,editW,64,wod and tr("Карточка","Workout") or tr("Изменить","Adjust"),"editHome",15)
-    startButton(c,g,m+editW+gap,actionY,panel-editW-gap,64,"primary")
-  else
-    startButton(c,g,m,actionY,panel,64,"primary")
-  end
+  local editW=floor(panel*.41)
+  button(c,g,m,actionY,editW,64,wod and tr("Карточка","Workout") or tr("Изменить","Adjust"),"editHome",15)
+  startButton(c,g,m+editW+gap,actionY,panel-editW-gap,64,"primary")
 
   local listX=landscape and m+panel+42 or m
   local listW=w-listX-m
@@ -441,10 +413,9 @@ local function drawNumber(c,g,w,h)
     button(c,g,x+col*(cw+gap),keypadY+row*(bh+gap),cw,bh,title,i==10 and "eraseValue" or "value"..title,15)
   end
   if valid and valueParent=="home" then
-    local third=floor((w-2*m-2*gap)/3)
-    button(c,g,m,h-74,third,56,tr("Готово","Done"),"applyValue",15)
-    button(c,g,m+third+gap,h-74,third,56,tr("В пресеты","Save preset"),"saveValuePreset",15)
-    startButton(c,g,m+2*(third+gap),h-74,w-2*m-2*(third+gap),56,"primary")
+    local half=floor((w-2*m-gap)/2)
+    button(c,g,m,h-74,half,56,tr("Готово","Done"),"applyValue",15)
+    startButton(c,g,m+half+gap,h-74,w-2*m-gap-half,56,"primary")
   elseif valid then
     button(c,g,m,h-74,w-2*m,56,tr("Готово","Done"),"applyValue",15,true)
   else
@@ -460,7 +431,6 @@ local function drawMenu(c,g,w,h)
   if page=="number" then title=tr(fieldLabels[editField][1],fieldLabels[editField][2])
   elseif page == "wods" then title = wodTitle
   elseif page == "settings" then title = settingsTitle
-  elseif page=="presets" then title=tr("Мои пресеты","My presets")
   elseif page == "setup" then title = modeName(cfg.mode)
   elseif page == "card" then title = wods[wodIndex].name end
   fitLabel(c,g,m,19,title,"large",15,nil,w-2*m-132)
@@ -468,8 +438,6 @@ local function drawMenu(c,g,w,h)
 
   if page=="number" then
     drawNumber(c,g,w,h)
-  elseif page=="presets" then
-    drawPresets(c,g,w,h)
   elseif page=="wods" then
     local navY=h-m-48
     local rowGap=6
@@ -494,14 +462,15 @@ local function drawMenu(c,g,w,h)
     button(c,g,m,top+250,bw,60,tr("Альбомная","Landscape"),"landscape",15,cfg.orientation==1)
     button(c,g,m+bw+gap,top+250,bw,60,tr("Портретная","Portrait"),"portrait",15,cfg.orientation==2)
   elseif page == "setup" then
-    local hint = modeHints[cfg.mode]
-    fitLabel(c,g,m,top,tr(hint[1],hint[2]),"medium",15,nil,w-2*m)
+    local slot=cfg["preset"..cfg.mode]
+    local hint=slot==0 and tr("Свои параметры","Custom settings") or tr("Пресет ","Preset ")..slot
+    fitLabel(c,g,m,top,saveError or hint,"medium",15,nil,w-2*m)
     local keys = modeFields[cfg.mode]
     local y0, footer = top+48, h-74
     local step = math.min(80,floor((footer-y0-6)/#keys))
     for i,key in ipairs(keys) do menuField(c,g,w,y0+(i-1)*step,key) end
     local half=floor((w-2*m-gap)/2)
-    button(c,g,m,footer,half,56,tr("Мои пресеты","My presets"),"savedPresets",15)
+    button(c,g,m,footer,half,56,slot==0 and tr("Готово","Done") or tr("Сохранить","Save"),"savePreset",15)
     startButton(c,g,m+half+gap,footer,w-2*m-gap-half,56,"primary")
   elseif page == "card" then
     local lines = wods[wodIndex].lines
@@ -779,17 +748,16 @@ local function markRound(ms)
   end
 end
 local function returnToSetup()
-  stage,page,scoreRound="setup",wodIndex and "card" or "setup",nil
+  stage,scoreRound="setup",nil
+  if wodIndex then page="card" else openEditor() end
 end
 local function back(now)
   if scoreRound then scoreRound=nil; return true end
   if stage=="setup" then
     if page=="home" then return false end
-    if page=="presets" then
-      if replaceSlot then replaceSlot=nil else page=presetParent end
-    elseif page=="number" then page,editField=valueParent,nil
+    if page=="number" then page,editField=valueParent,nil
     elseif page=="card" then page,wodIndex=cardParent,nil
-    else page="home" end
+    else page,editor="home",nil end
   elseif stage=="running" then bank,stage=elapsed(now),"paused"
   else returnToSetup() end
   return true
@@ -798,27 +766,22 @@ local function applyOrientation(c)
   buttons={}
   c.screen:set_orientation(cfg.orientation==2 and "portrait" or "landscape")
 end
-local function handlePreset(c,id)
-  local slot=tonumber(id:match("^storeSlot([123])$"))
-  local use=tonumber(id:match("^useSlot([123])$"))
-  if id=="cancelReplace" then replaceSlot=nil
-  elseif use then
-    local v=savedSlots[presetStore.index(cfg.mode,use)]
-    if v then
-      for _,key in ipairs(modeFields[cfg.mode]) do cfg[key]=v[key] end
-      pcall(save,c); page,wodIndex="home",nil
-    end
-  elseif id=="confirmReplace" or slot then
-    if slot and savedSlots[presetStore.index(cfg.mode,slot)] then replaceSlot=slot
-    else
-      slot=slot or replaceSlot
-      if slot then
-        local ok=presetStore.save(c.storage,savedSlots,modeFields,cfg.mode,slot,cfg)
-        presetNotice=ok and (tr("Сохранён пресет ","Saved preset ")..slot) or tr("Ошибка сохранения","Could not save preset")
-        replaceSlot=nil
+local function acceptEditor(c,overwrite)
+  local mode=cfg.mode
+  local slot=cfg["preset"..mode]
+  if slot>0 then
+    if overwrite then
+      if not presetStore.save(c.storage,savedSlots,modeFields,mode,slot,editor) then
+        saveError=tr("Ошибка сохранения","Could not save preset")
+        return
       end
+    elseif not matchesPreset(mode,slot,editor) then
+      cfg["preset"..mode]=0
     end
   end
+  for _,key in ipairs(modeFields[mode]) do cfg[key]=editor[key] end
+  pcall(save,c)
+  page,editor="home",nil
 end
 local function action(c,id,now)
   if id=="back" then back(now); return end
@@ -831,11 +794,7 @@ local function action(c,id,now)
     return
   end
   if stage=="setup" then
-    if id=="savedPresets" and (page=="home" or page=="setup") and cfg.homeWod==0 then
-      presetParent,page,replaceSlot,presetNotice=page,"presets",nil,nil
-    elseif page=="presets" then
-      handlePreset(c,id)
-    elseif page=="number" then
+    if page=="number" then
       local digit=id:match("^value(%d)$")
       if digit then
         if replaceDraft then draft="" end
@@ -843,20 +802,23 @@ local function action(c,id,now)
         if #draft<#tostring(fields[editField][2]) then draft=draft..digit end
       elseif id=="eraseValue" then
         draft=draft:sub(1,-2); replaceDraft=false
-      elseif id=="applyValue" or id=="primary" or id=="saveValuePreset" then
+      elseif id=="applyValue" or id=="primary" then
         local v,spec=tonumber(draft),fields[editField]
         if v and v>=spec[1] and v<=spec[2] and (v-spec[1])%spec[3]==0 then
-          cfg[editField]=v; page,editField=valueParent,nil; pcall(save,c)
-          if id=="primary" and valueParent=="home" then wodIndex=nil; start(c,now)
-          elseif id=="saveValuePreset" and valueParent=="home" then
-            presetParent,page,replaceSlot,presetNotice="home","presets",nil,nil
-          end
+          local values=editor or cfg
+          values[editField]=v
+          page,editField=valueParent,nil
+          if valueParent=="home" then cfg["preset"..cfg.mode]=0 end
+          if not editor then pcall(save,c) end
+          if id=="primary" and valueParent=="home" then wodIndex=nil; start(c,now) end
         end
       end
     elseif id=="primary" and page=="home" then
       wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
       cardParent="home"; start(c,now)
-    elseif id=="primary" and (page=="card" or page=="setup") then start(c,now)
+    elseif page=="setup" and id=="savePreset" then acceptEditor(c,true)
+    elseif id=="primary" and page=="setup" then acceptEditor(c,false); start(c,now)
+    elseif id=="primary" and page=="card" then start(c,now)
     elseif id=="wods" then
       wodPage=cfg.homeWod>0 and ceil(cfg.homeWod/wodsPerPage) or 1
       page,wodIndex="wods",nil
@@ -868,11 +830,11 @@ local function action(c,id,now)
       pcall(save,c); applyOrientation(c)
     elseif id=="editHome" then
       wodIndex=cfg.homeWod>0 and cfg.homeWod or nil
-      page,cardParent=wodIndex and "card" or "setup","home"
+      if wodIndex then page,cardParent="card","home" else openEditor() end
     elseif id:match("^mode[1-6]$") then
       cfg.mode,cfg.homeWod,wodIndex=tonumber(id:sub(5)),0,nil; pcall(save,c)
     elseif id:match("^preset[1-3]$") then
-      local p=presets[cfg.mode]; cfg[p.key]=p.values[tonumber(id:sub(7))]; pcall(save,c)
+      selectPreset(cfg.mode,tonumber(id:sub(7))); pcall(save,c)
     elseif page=="wods" then
       local launch=tonumber(id:match("^runWod(%d+)$"))
       local selection=launch or tonumber(id:match("^wod(%d+)$"))
@@ -882,7 +844,7 @@ local function action(c,id,now)
       end
     elseif id=="customPreset" or id:match("^field%a+$") then
       editField=id=="customPreset" and presets[cfg.mode].key or id:sub(6)
-      draft=tostring(cfg[editField]); replaceDraft=true
+      draft=tostring((editor or cfg)[editField]); replaceDraft=true
       valueParent,page=page,"number"
     elseif id=="en" or id=="ru" then cfg.language=id=="en" and 2 or 1; pcall(save,c)
     else
@@ -890,8 +852,9 @@ local function action(c,id,now)
       local spec=fields[name]
       if spec then
         local step=sign=="+" and spec[3] or -spec[3]
-        cfg[name]=math.max(spec[1],math.min(spec[2],cfg[name]+step))
-        pcall(save,c)
+        local values=editor or cfg
+        values[name]=math.max(spec[1],math.min(spec[2],values[name]+step))
+        if not editor then pcall(save,c) end
       end
     end
     return
@@ -954,7 +917,20 @@ function on_input(c,ev)
   return true
 end
 function on_load(c)
-  loadSettings(c); savedSlots=presetStore.load(c.storage,modeFields,fields); applyOrientation(c); update(c)
+  local hasSettings=loadSettings(c)
+  savedSlots=presetStore.load(c.storage,modeFields,fields)
+  if not hasSettings then selectPreset(1,1) end
+  for mode=1,#presets do
+    local slot=cfg["preset"..mode]
+    if slot==nil then
+      slot=0
+      for i=1,presetStore.perMode do
+        if matchesPreset(mode,i,cfg) then slot=i; break end
+      end
+    end
+    if slot>0 then selectPreset(mode,slot) else cfg["preset"..mode]=0 end
+  end
+  applyOrientation(c); update(c)
 end
 function on_resume(c)
   applyOrientation(c); update(c)

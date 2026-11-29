@@ -28,10 +28,10 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 
 - **Repeat your last workout.** Tap **Start** or press the upper side button. HIInk remembers your choice.
 - **Choose another timer.** Tap its name and then **Start**. Pick a preset or enter a value. In Tabata, **Adjust** lets you change work time, rest time and the number of rounds.
-- **Save a variation.** Adjust the timer and open **Presets** below the clock or **My presets** in the editor. Tap an empty slot. Each timer has three slots, and each slot stores its full set of parameters. Tap a saved configuration and press **Start** to use it again.
+- **Edit a quick preset.** Select one of the three buttons to the left of **Custom**, tap **Adjust**, change the timer and tap **Save**. Next time, select that button and tap **Start**. **Back** discards edits. To use the changes for one workout, tap **Start** directly from the editor.
 - **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
 
-![My presets for Tabata. Slot one holds eight rounds of 20/10 seconds, slot two holds six rounds of 40/20, and slot three is free.](docs/design/presets-en.png)
+![Editing the second Tabata preset and the home screen after saving. The second button now selects six rounds of 40 seconds of work and 20 seconds of rest.](docs/design/presets-en.png)
 
 <details>
 <summary>Watch a round being counted and undone in portrait mode</summary>
