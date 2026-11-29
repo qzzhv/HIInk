@@ -1,8 +1,8 @@
 {
   "app_id": "roundclock",
   "display_name": "CrossFit Clock",
-  "version": "1.0.1",
-  "description": "A CrossFit clock for AMRAP, For Time, EMOM and Tabata. Dark screen during rest.",
+  "version": "1.1.0",
+  "description": "Bilingual gym clock with six timers, benchmark workouts and round scoring.",
   "entry": "index.lua",
   "api": "2.18",
   "permissions": []

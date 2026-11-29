@@ -65,76 +65,220 @@ local function key(k)
   draw()
   return handled
 end
-local function tap(id)
-  local matches=upvalue(on_draw,"buttons")
-  for _,b in ipairs(matches) do
-    if b.id==id then
-      local x,y=b.x+b.w//2,b.y+b.h//2
-      on_input(c,{type="pointer",x=x,y=y,phase="down"})
-      on_input(c,{type="pointer",x=x,y=y,phase="up"})
-      draw()
-      return
-    end
+local function button(id)
+  for _,b in ipairs(upvalue(on_draw,"buttons")) do
+    if b.id==id then return b end
   end
-  error("No touch target "..id)
+end
+local function tap(id,gesture)
+  local b=assert(button(id),"No touch target "..id)
+  local x,y=b.x+b.w//2,b.y+b.h//2
+  on_input(c,{type="pointer",x=x,y=y,phase="down"})
+  on_input(c,{type="pointer",x=x,y=y,phase="up",gesture=gesture})
+  draw()
+end
+local function visible(needle)
+  for _,row in ipairs(frame) do
+    if row[1]=="text" and row[4]:find(needle,1,true) then return true end
+  end
+  return false
 end
 local function check(prefix,sec,rest,phase)
-  local actualMs=upvalue(on_draw,"sync")(c.clock:millis())
-  local p,s,r,f=upvalue(on_draw,"face")(actualMs)
-  assert(p==prefix and s==sec and r==rest and f==phase,
-    string.format("%s %s %s %s, expected %s %d %s %s",p,s,tostring(r),f,prefix,sec,tostring(rest),phase))
-  assert(frame[1][2]==(rest and 15 or 0))
-  -- All visible elements switch polarity along with the background.
-  for i=2,#frame do
-    local row=frame[i]
-    local color=row[6]
-    assert(color==(rest and 0 or 15))
-  end
+  local ms=upvalue(on_draw,"sync")(c.clock:millis())
+  local p,s,r,f=upvalue(on_draw,"face")(ms)
+  assert((not prefix or p==prefix) and s==sec and r==rest and f==phase,
+    string.format("%s %d %s %s, expected %s %d %s %s",p,s,tostring(r),f,tostring(prefix),sec,tostring(rest),phase))
+  assert(frame[1][1]=="clear" and frame[1][2]==(rest and 15 or 0))
 end
-local function loadApp()
+local function checkSegments(rest)
+  local right,left=0,0
+  for _,row in ipairs(frame) do
+    if row[1]=="rect" and row[3]>c.screen.height*.22 and row[3]<c.screen.height*.64 then
+      if row[2]>c.screen.width/2 then
+        assert(row[6]==(rest and 0 or 15),"time digits lost contrast")
+        right=right+1
+      elseif row[2]<c.screen.width*.23 then
+        assert(row[6]==(rest and 15 or 0),"round digits lost contrast")
+        left=left+1
+      end
+    end
+  end
+  assert(right>10 and left>10,"missing seven-segment digits")
+end
+local function loadApp(saved)
+  if on_leave then on_leave(c) end
+  if saved then prefs=saved end
   dofile(source)
   on_load(c)
   draw()
 end
+local function back()
+  assert(key("back"),"back left the app unexpectedly")
+end
+local function pick(id)
+  if not button(id) and button("next") then tap("next") end
+  tap(id)
+end
+local function quick(id)
+  tap("timers")
+  pick("mode"..id)
+end
+local function wod(id)
+  tap("wods")
+  pick("wod"..id)
+end
+local function returnHome()
+  tap("secondary") -- finished board to setup or WOD card
+  back() -- to the corresponding list
+  back() -- to home
+  assert(button("timers") and button("wods") and button("settings"))
+end
+
+loadApp({})
+assert(not timer and key("back")==false and visible("Настройки"))
+draw("home")
+tap("settings")
+draw("settings")
+tap("en")
+back()
+assert(visible("Settings"))
 loadApp()
-assert(not timer and key("back")==false)
-tap("mode4")
+assert(visible("Settings"),"language did not survive reload")
+tap("settings")
+tap("ru")
+back()
+wod(4)
+draw("wod")
+back()
+back()
+
+quick(4)
 draw("setup")
 tap("primary")
 check("Pr",10,false,"GET READY")
 advance(9999); check("Pr",1,false,"GET READY")
 advance(1); check("01",20,false,"WORK")
-advance(13000); check("01",7,false,"WORK"); draw("work")
+advance(13000); check("01",7,false,"WORK"); checkSegments(false); draw("work")
 advance(7000); check("01",10,true,"REST")
-advance(3000); check("01",7,true,"REST"); draw("rest")
+advance(3000); check("01",7,true,"REST"); checkSegments(true); draw("rest")
 key("up"); assert(not timer and lease==0)
 advance(20000); check("01",7,true,"REST")
 key("up"); advance(7000); check("02",20,false,"WORK")
 advance(209999); check("08",1,true,"REST")
 advance(1); check("En",240,false,"FINISH"); assert(not timer and lease==0)
-tap("secondary"); tap("mode3"); tap("+every"); key("up")
+returnHome()
+quick(3); tap("+every"); tap("primary")
 advance(10000); check("01",75,false,"WORK")
 advance(150000); check("03",75,false,"WORK")
 advance(600000); check("En",750,false,"FINISH")
-tap("secondary"); tap("mode2"); tap("-prep"); tap("-prep")
-key("up"); check("UP",0,false,"WORK")
+returnHome()
+tap("settings"); tap("-prep"); tap("-prep"); back()
+quick(2); tap("primary"); check("UP",0,false,"WORK")
 advance(12123); key("up"); advance(360000)
 check("UP",12,false,"WORK"); tap("primary"); advance(900)
 tap("secondary"); check("En",13,false,"FINISH")
 tap("secondary"); tap("+cap"); tap("primary"); advance(62000); check("En",60,false,"TIME CAP")
-tap("secondary"); tap("mode1"); tap("primary"); key("down"); tap("secondary")
-advance(2500); check("02",718,false,"WORK")
+returnHome()
+quick(1); tap("primary"); tap("count","swipe_left"); check("00",720,false,"WORK")
+key("down"); tap("count"); check("02",720,false,"WORK")
+draw("amrap")
+tap("undo"); check("01",720,false,"WORK")
+tap("undo"); check("00",720,false,"WORK")
+if button("undo") then tap("undo"); check("00",720,false,"WORK") end
+key("down"); advance(2500); check("01",718,false,"WORK")
 key("back"); assert(not timer); tap("secondary"); check("En",2,false,"STOPPED")
-tap("secondary"); key("up"); advance(725000); check("En",720,false,"FINISH")
-tap("secondary"); tap("+prep"); tap("primary"); key("up"); tap("secondary")
+tap("primary"); check("00",720,false,"WORK"); advance(725000); check("En",720,false,"FINISH")
+returnHome()
+tap("settings"); tap("+prep"); back()
+quick(1); tap("primary"); key("up"); tap("secondary")
 assert(upvalue(on_draw,"stage")=="setup" and not timer)
--- Settings survive reload; running over a 32-bit clock rollover advances normally.
-loadApp(); tap("mode3"); ms=4294967296-1500
+
+-- Saved interval and preparation survive reload across a wrapping clock.
+loadApp(); quick(3); ms=4294967296-1500
 tap("primary"); advance(5500); check("01",75,false,"WORK")
 on_resume(c); advance(74500); check("02",75,false,"WORK")
 on_leave(c); assert(not timer and lease==0)
--- Verify the fallback layout in the orientation reported by the actual host.
+
+-- Load a settings file written before languages and the WOD library existed.
+loadApp({["settings.txt"]="mode=3\nprep=0\nminutes=9\ncap=3\nevery=45\nemomRounds=4\ntabRounds=1"})
+assert(visible("Настройки"))
+tap("settings"); tap("en"); back()
+wod(1); assert(visible("Cindy")); tap("primary")
+check("00",1200,false,"WORK")
+tap("count"); advance(1200000); check("En",1200,false,"FINISH")
+returnHome()
+wod(2); assert(visible("Fran")); tap("primary"); advance(181000)
+check("UP",181,false,"WORK")
+key("down"); check("En",181,false,"FINISH"); returnHome()
+wod(3); assert(visible("Chelsea")); tap("primary")
+check("01",60,false,"WORK"); advance(60000); check("02",60,false,"WORK")
+advance(1740000); check("En",1800,false,"FINISH"); returnHome()
+quick(1); tap("primary"); check("00",540,false,"WORK")
+advance(540000); returnHome()
+quick(2); tap("primary"); advance(180000); check("En",180,false,"TIME CAP"); returnHome()
+quick(3); tap("primary"); check("01",45,false,"WORK")
+advance(180000); check("En",180,false,"FINISH"); returnHome()
+
+-- Both station workouts have five contiguous work minutes, one rest minute
+-- between rounds and no trailing rest after the final station.
+for id=4,5 do
+  wod(id)
+  assert(visible(id==4 and "Fight Gone Bad" or "Hope"))
+  tap("primary")
+  check("01",60,false,"WORK")
+  assert(visible(id==4 and "Wall-ball" or "Burpees"))
+  assert(visible(id==4 and "Sumo deadlift" or "Power snatches"))
+  advance(60000); check("01",60,false,"WORK")
+  advance(239999); check("01",1,false,"WORK")
+  advance(1); check("01",60,true,"REST")
+  tap("score1"); tap("digit5"); tap("saveScore")
+  tap("score1"); tap("digit5")
+  advance(60000); check("02",60,false,"WORK")
+  assert(not button("saveScore"),"unfinished entry blocked the next station")
+  advance(360000); check("03",60,false,"WORK")
+  advance(300000); check("En",1020,false,"FINISH")
+  assert(visible("Points  5"))
+  tap("score1"); tap("digit5"); tap("erase"); tap("digit5")
+  if id==4 then draw("score") end
+  tap("saveScore"); assert(visible("Points  55"))
+  tap("score2"); tap("digit5"); tap("cancelScore")
+  assert(visible("Points  55") and visible("1/3"),"cancel changed the saved score")
+  returnHome()
+end
+
+-- Each Barbara work split ends on input. Pausing or finishing a split must
+-- not allow the workout to count time spent paused or to add a sixth round.
+wod(6); assert(visible("Barbara")); tap("primary")
+for round=1,5 do
+  local prefix=string.format("%02d",round)
+  check(prefix,0,false,"WORK")
+  advance(round*1000)
+  check(prefix,round,false,"WORK")
+  if round==1 then
+    tap("primary"); advance(16000); tap("primary"); check(prefix,1,false,"WORK")
+    key("down")
+  else
+    tap("count")
+  end
+  if round<5 then
+    check(string.format("%02d",round+1),180,true,"REST")
+    advance(180000)
+  end
+end
+check("En",735,false,"FINISH")
+assert(visible("00:01") and visible("00:03"))
+tap("next"); assert(visible("00:04") and visible("00:05"))
+tap("prev"); assert(visible("00:02"))
+returnHome()
+
+quick(5); tap("+stationRounds"); tap("primary"); advance(1380000); check("En",1380,false,"FINISH")
+tap("next"); tap("score4"); tap("digit5"); tap("saveScore")
+tap("prev"); assert(visible("Points  5") and visible("1/4")); returnHome()
+quick(6); tap("primary"); advance(1000); tap("count"); check("02",180,true,"REST")
+back(); tap("secondary"); returnHome()
+
+-- The firmware can report portrait dimensions even after landscape is requested.
 c.screen.width,c.screen.height=480,800
-loadApp(); draw(); tap("primary"); advance(5000); draw()
-on_leave(c)
-print("PASS: all modes, countdown, work/rest polarity, round boundaries, pause/resume, both input routes, cap, finish, settings, clock wrap and layouts.")
+loadApp(); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST")
+on_leave(c); assert(not timer and lease==0)
+print("PASS: six timers, six WODs, scores, input, polarity, clock wrap, language, persistence and both layouts.")
