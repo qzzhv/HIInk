@@ -1,9 +1,10 @@
 -- HIInk for XTEINK X4 Pro / XTOS Licorice.
 local clockFont=require("clock_font")
 local panelFont=require("panel_font")
-local menuType=require("menu_type")
 local icons=require("ui_icons")
 local wods=require("workouts")
+local presetStore=require("saved_presets")
+local savedSlots,presetParent,replaceSlot,presetNotice={},"home",nil,nil
 local wodsPerPage=6
 local wodPages=math.ceil(#wods/wodsPerPage)
 local wodPage=1
@@ -135,22 +136,26 @@ end
 local function drawIcon(g,icon,cx,cy,color)
   drawRuns(g,floor(cx-icon.width/2),floor(cy-icon.height/2),icon.rects,color)
 end
-local function uiFonts(c)
-  local results=stage=="finished" and (plan.mode==5 or plan.mode==6)
-  return (stage=="setup" or scoreRound or results) and menuType or c.fonts
+local fallbackHeight={small=21,medium=26,large=37}
+local function lineHeight(c,size)
+  return tonumber(c.fonts[size].line_height) or fallbackHeight[size]
 end
 local function label(c,g,x,y,s,size,color,align)
-  local fonts=uiFonts(c)
-  local font=fonts[size]
+  local font=c.fonts[size]
   if align=="center" then x=x-font:measure(s)/2 elseif align=="right" then x=x-font:measure(s) end
-  if fonts==menuType then font:draw(g,x,y,s,color)
-  else g:text(floor(x),floor(y),s,{font=font,color=color}) end
+  g:text(floor(x),floor(y),s,{font=font,color=color})
+end
+local function fittedSize(c,s,size,maxWidth)
+  if size=="large" and c.fonts.large:measure(s)>maxWidth then size="medium" end
+  if size=="medium" and c.fonts.medium:measure(s)>maxWidth then size="small" end
+  return size
 end
 local function fitLabel(c,g,x,y,s,size,color,align,maxWidth)
-  local fonts=uiFonts(c)
-  if fonts[size]:measure(s)>maxWidth and size=="large" then size="medium" end
-  if fonts[size]:measure(s)>maxWidth then size="small" end
-  label(c,g,x,y,s,size,color,align)
+  label(c,g,x,y,s,fittedSize(c,s,size,maxWidth),color,align)
+end
+local function centeredLabel(c,g,x,y,w,h,s,size,color)
+  size=fittedSize(c,s,size,w-8)
+  label(c,g,x+w/2,y+(h-lineHeight(c,size))/2,s,size,color,"center")
 end
 local function hit(x,y,w,h,id)
   buttons[#buttons+1]={x=x,y=y,w=w,h=h,id=id}
@@ -162,8 +167,7 @@ local function button(c,g,x,y,w,h,title,id,fg,selected)
   if icon then
     drawIcon(g,icon,x+w/2,y+h/2,fg)
   else
-    local line=tonumber(uiFonts(c).medium.line_height) or 24
-    fitLabel(c,g,x+w/2,y+(h-line)/2,title,"medium",fg,"center",w-10)
+    centeredLabel(c,g,x,y,w,h,title,"medium",fg)
   end
   hit(x,y,w,h,id)
 end
@@ -278,14 +282,55 @@ end
 local function startButton(c,g,x,y,w,h,id)
   rect(g,x,y,w,h,15)
   local name=tr("Старт","Start")
-  local font=menuType.large
+  local font=c.fonts.large
   local icon=icons.play_arrow
   local gap=12
   local left=x+(w-font:measure(name)-icon.width-gap)/2
   drawIcon(g,icon,left+icon.width/2,y+h/2,0)
-  label(c,g,left+icon.width+gap,y+(h-font.line_height)/2,name,"large",0)
+  label(c,g,left+icon.width+gap,y+(h-lineHeight(c,"large"))/2,name,"large",0)
   hit(x,y,w,h,id)
 end
+local function presetSummary(mode,v)
+  if mode==1 then return v.minutes..tr(" мин"," min") end
+  if mode==2 then return v.cap==0 and tr("Без лимита","No cap") or v.cap..tr(" мин"," min") end
+  if mode==3 then return v.emomRounds.." × "..mmss(v.every) end
+  if mode==4 then return v.tabRounds.." × "..v.tabWork.."/"..v.tabRest..tr(" с"," s") end
+  if mode==5 then
+    return v.stationRounds.." × "..v.stations.." × "..mmss(v.stationSecs).."  + "..mmss(v.stationRest)
+  end
+  return v.splitRounds..tr(" раунд. + "," rounds + ")..mmss(v.splitRest)
+end
+
+local function drawPresets(c,g,w,h)
+  local m,gap=18,10
+  local mode=cfg.mode
+  fitLabel(c,g,m,90,modeName(mode).."   "..presetSummary(mode,cfg),"medium",15,nil,w-2*m)
+  if replaceSlot then
+    label(c,g,m,156,tr("Заменить пресет ","Replace preset ")..replaceSlot.."?","large",15)
+    local old=savedSlots[presetStore.index(mode,replaceSlot)]
+    fitLabel(c,g,m,215,tr("Было: ","Saved: ")..presetSummary(mode,old),"medium",15,nil,w-2*m)
+    fitLabel(c,g,m,257,tr("Стало: ","New: ")..presetSummary(mode,cfg),"medium",15,nil,w-2*m)
+    local half=floor((w-2*m-gap)/2)
+    button(c,g,m,h-74,half,56,tr("Отмена","Cancel"),"cancelReplace",15)
+    button(c,g,m+half+gap,h-74,half,56,tr("Заменить","Replace"),"confirmReplace",15)
+    return
+  end
+  local actionWidth=math.min(160,floor(w*.28))
+  local titleWidth=w-2*m-actionWidth-gap
+  for n=1,presetStore.perMode do
+    local values=savedSlots[presetStore.index(mode,n)]
+    local y=146+(n-1)*75
+    if values then
+      button(c,g,m,y,titleWidth,58,n.."   "..presetSummary(mode,values),"useSlot"..n,15)
+      button(c,g,m+titleWidth+gap,y,actionWidth,58,tr("Заменить","Replace"),"storeSlot"..n,15)
+    else
+      button(c,g,m,y,w-2*m,58,tr("Сохранить в пресет ","Save to preset ")..n,"storeSlot"..n,15)
+    end
+  end
+  local hint=presetNotice or tr("Коснись пресета для выбора","Tap a saved preset to select it")
+  fitLabel(c,g,m,383,hint,"medium",15,nil,w-2*m)
+end
+
 local function drawHome(c,g,w,h)
   local landscape=w>h
   local m,gap=24,10
@@ -317,6 +362,7 @@ local function drawHome(c,g,w,h)
     local names=fieldLabels[p.key]
     local chipY=landscape and 306 or 267
     label(c,g,m,chipY-31,tr(names[1],names[2]),"small",15)
+    button(c,g,m+panel-121,chipY-43,121,39,tr("Пресеты","Presets"),"savedPresets",15)
     local cw=floor((panel-3*gap)/4)
     for i,n in ipairs(p.values) do
       local title=tostring(n)
@@ -355,7 +401,7 @@ local function drawHome(c,g,w,h)
       g:rect(listX,by,listW,rh,{color=15,line_width=2})
       rect(g,listX,by,6,rh,15)
     else rect(g,listX,by+rh-1,listW,1,15) end
-    fitLabel(c,g,listX+14,by+(rh-menuType.medium.line_height)/2,modeName(i),
+    fitLabel(c,g,listX+14,by+(rh-lineHeight(c,"medium"))/2,modeName(i),
              "medium",15,nil,listW-28)
     hit(listX,by,listW,rh,"mode"..i)
   end
@@ -384,9 +430,10 @@ local function drawNumber(c,g,w,h)
     button(c,g,x+col*(cw+gap),keypadY+row*(bh+gap),cw,bh,title,i==10 and "eraseValue" or "value"..title,15)
   end
   if valid and valueParent=="home" then
-    local half=floor((w-2*m-gap)/2)
-    button(c,g,m,h-74,half,56,tr("Сохранить","Save"),"applyValue",15)
-    startButton(c,g,m+half+gap,h-74,w-2*m-gap-half,56,"primary")
+    local third=floor((w-2*m-2*gap)/3)
+    button(c,g,m,h-74,third,56,tr("Готово","Done"),"applyValue",15)
+    button(c,g,m+third+gap,h-74,third,56,tr("В пресеты","Save preset"),"saveValuePreset",15)
+    startButton(c,g,m+2*(third+gap),h-74,w-2*m-2*(third+gap),56,"primary")
   elseif valid then
     button(c,g,m,h-74,w-2*m,56,tr("Готово","Done"),"applyValue",15,true)
   else
@@ -402,6 +449,7 @@ local function drawMenu(c,g,w,h)
   if page=="number" then title=tr(fieldLabels[editField][1],fieldLabels[editField][2])
   elseif page == "wods" then title = wodTitle
   elseif page == "settings" then title = settingsTitle
+  elseif page=="presets" then title=tr("Мои пресеты","My presets")
   elseif page == "setup" then title = modeName(cfg.mode)
   elseif page == "card" then title = wods[wodIndex].name end
   fitLabel(c,g,m,19,title,"large",15,nil,w-2*m-132)
@@ -409,6 +457,8 @@ local function drawMenu(c,g,w,h)
 
   if page=="number" then
     drawNumber(c,g,w,h)
+  elseif page=="presets" then
+    drawPresets(c,g,w,h)
   elseif page=="wods" then
     local navY=h-m-48
     local rowGap=6
@@ -421,7 +471,7 @@ local function drawMenu(c,g,w,h)
       button(c,g,w-m-launchW,y,launchW,row,tr("Старт","Start"),"runWod"..i,15)
     end
     if wodPage>1 then button(c,g,m,navY,96,48,"<","prev",15) end
-    label(c,g,w/2,navY+(48-menuType.medium.line_height)/2,wodPage.." / "..wodPages,"medium",15,"center")
+    label(c,g,w/2,navY+(48-lineHeight(c,"medium"))/2,wodPage.." / "..wodPages,"medium",15,"center")
     if wodPage<wodPages then button(c,g,w-m-96,navY,96,48,">","next",15) end
   elseif page == "settings" then
     label(c,g,m,top,"Русский / English","medium",15)
@@ -439,7 +489,9 @@ local function drawMenu(c,g,w,h)
     local y0, footer = top+48, h-74
     local step = math.min(80,floor((footer-y0-6)/#keys))
     for i,key in ipairs(keys) do menuField(c,g,w,y0+(i-1)*step,key) end
-    startButton(c,g,m,footer,w-2*m,56,"primary")
+    local half=floor((w-2*m-gap)/2)
+    button(c,g,m,footer,half,56,tr("Мои пресеты","My presets"),"savedPresets",15)
+    startButton(c,g,m+half+gap,footer,w-2*m-gap-half,56,"primary")
   elseif page == "card" then
     local lines = wods[wodIndex].lines
     local footer = h-74
@@ -463,30 +515,21 @@ local function phaseName(phase)
 end
 
 -- Both windows use the same face, whole-pixel advances and baseline.
-local function drawLegend(g,face,title,x,y,w,h,fg,leftAligned)
+local function drawLegend(g,face,title,x,y,w,h,fg)
   local width=face.widths[title]
-  if not width then return false end
-  local pen=leftAligned and floor(x) or floor(x+(w-width)/2)
+  local pen=floor(x+(w-width)/2)
   local top=floor(y+(h-face.height)/2)
   for ch in title:gmatch(".") do
     local glyph=face.glyphs[ch]
     drawRuns(g,pen,top,glyph.rects,fg)
     pen=pen+glyph.advance
   end
-  return true
 end
 
-local function boardLabel(g,x,y,w,h,title,fg,suggested)
-  local size=suggested or "large"
-  if menuType[size]:measure(title)>w-8 then size="medium" end
-  if menuType[size]:measure(title)>w-8 then size="small" end
-  local font=menuType[size]
-  font:draw(g,x+(w-font:measure(title))/2,y+(h-font.line_height)/2,title,fg)
-end
 local function outline(g,x,y,w,h,fg)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=2})
 end
-local function boardFooter(g,w,h,fg,bg,second,id,countable)
+local function boardFooter(c,g,w,h,fg,bg,second,id,countable)
   local band=math.max(84,floor(h*.175))
   local top=h-band
   rect(g,0,top,w,band,fg)
@@ -505,26 +548,26 @@ local function boardFooter(g,w,h,fg,bg,second,id,countable)
     local iconX=right+floor(bw*.13)
     drawIcon(g,icon,iconX+icon.width/2,y+bh/2,bg)
     local textX=iconX+icon.width+8
-    boardLabel(g,textX,y,bw-(textX-right)-9,bh,first,bg)
-  else boardLabel(g,right,y,bw,bh,first,bg,stage=="paused" and "medium" or nil) end
+    centeredLabel(c,g,textX,y,bw-(textX-right)-9,bh,first,"large",bg)
+  else centeredLabel(c,g,right,y,bw,bh,first,stage=="paused" and "medium" or "large",bg) end
   hit(right-8,top,w-right+8,band,"primary")
   local leftWidth=floor(w*(w>h and .30 or .42))
   if countable then
     local badge=floor(leftWidth*.38)
     outline(g,margin,y,leftWidth,bh,bg)
     rect(g,margin,y,badge,bh,bg)
-    boardLabel(g,margin,y,badge,bh,"+1",fg)
-    boardLabel(g,margin+badge,y,leftWidth-badge,bh,tr("КРУГ","ROUND"),bg)
+    centeredLabel(c,g,margin,y,badge,bh,"+1","large",fg)
+    centeredLabel(c,g,margin+badge,y,leftWidth-badge,bh,tr("КРУГ","ROUND"),"large",bg)
     hit(0,top,margin+leftWidth+6,band,"lapKey")
     if plan.mode==1 and laps>0 then
       -- Keep undo within thumb reach, with a quieter outline-free label.
       local left=margin+leftWidth+6
-      boardLabel(g,left,y,right-8-left,bh,"-1",bg,"medium")
+      centeredLabel(c,g,left,y,right-8-left,bh,"-1","medium",bg)
       hit(left,top,right-8-left,band,"undo")
     end
   elseif second then
     outline(g,margin,y,leftWidth,bh,bg)
-    boardLabel(g,margin,y,leftWidth,bh,second,bg)
+    centeredLabel(c,g,margin,y,leftWidth,bh,second,"large",bg)
     hit(0,top,margin+leftWidth+6,band,id)
   end
   return top
@@ -627,7 +670,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
       fitLabel(c,g,w-18,16,phaseName(phase),"medium",fg,"right",w*.44-22)
       rect(g,18,51,w-36,2,fg)
       drawRoundsResult(c,g,w,h,ms,fg)
-      boardFooter(g,w,h,fg,bg,second,id,false)
+      boardFooter(c,g,w,h,fg,bg,second,id,false)
       return
     end
   elseif stage=="paused" then
@@ -638,7 +681,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
     second,id=tr("Очки за раунд ","Score round ")..round,"score"..round
   end
   local countable=stage=="running" and phase=="WORK" and (mode==1 or mode==6)
-  local footer=boardFooter(g,w,h,fg,bg,second,id,countable)
+  local footer=boardFooter(c,g,w,h,fg,bg,second,id,countable)
   local landscape=w>h
   local margin=floor(w*.044)
   drawRoundProgress(g,w,margin,prefix,phase,fg)
@@ -661,14 +704,8 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   end
   local nameY=landscape and lampY or lampY+lampH+20
   local nameWidth=landscape and lampX-margin-12 or w-2*margin
-  local size="large"
-  if c.fonts.large:measure(name)>nameWidth then size="medium" end
-  if c.fonts[size]:measure(name)>nameWidth then size="small" end
-  local titleY=nameY+(lampH-(tonumber(c.fonts[size].line_height) or 25))/2
-  if not drawLegend(g,face,name,margin,nameY,nameWidth,lampH,fg,true) then
-    label(c,g,margin,titleY,name,size,fg)
-    label(c,g,margin+1,titleY,name,size,fg)
-  end
+  local size=fittedSize(c,name,"large",nameWidth)
+  label(c,g,margin,nameY+(lampH-lineHeight(c,size))/2,name,size,fg)
 
   local status
   if stage=="paused" then status=tr("Пауза","Paused")
@@ -737,7 +774,9 @@ local function back(now)
   if scoreRound then scoreRound=nil; return true end
   if stage=="setup" then
     if page=="home" then return false end
-    if page=="number" then page,editField=valueParent,nil
+    if page=="presets" then
+      if replaceSlot then replaceSlot=nil else page=presetParent end
+    elseif page=="number" then page,editField=valueParent,nil
     elseif page=="card" then page,wodIndex=cardParent,nil
     elseif page=="setup" then page="home"
     else page="home" end
@@ -760,7 +799,30 @@ local function action(c,id,now)
     return true
   end
   if stage=="setup" then
-    if page=="number" then
+    if id=="savedPresets" and (page=="home" or page=="setup") and cfg.homeWod==0 then
+      presetParent,page,replaceSlot,presetNotice=page,"presets",nil,nil
+    elseif page=="presets" then
+      local slot=tonumber(id:match("^storeSlot([123])$"))
+      local use=tonumber(id:match("^useSlot([123])$"))
+      if id=="cancelReplace" then replaceSlot=nil
+      elseif use then
+        local v=savedSlots[presetStore.index(cfg.mode,use)]
+        if v then
+          for _,key in ipairs(modeFields[cfg.mode]) do cfg[key]=v[key] end
+          pcall(save,c); page,wodIndex="home",nil
+        end
+      elseif id=="confirmReplace" or slot then
+        if slot and savedSlots[presetStore.index(cfg.mode,slot)] then replaceSlot=slot
+        else
+          slot=slot or replaceSlot
+          if slot then
+            local ok=presetStore.save(c.storage,savedSlots,modeFields,cfg.mode,slot,cfg)
+            presetNotice=ok and (tr("Сохранён пресет ","Saved preset ")..slot) or tr("Ошибка сохранения","Could not save preset")
+            replaceSlot=nil
+          end
+        end
+      end
+    elseif page=="number" then
       local digit=id:match("^value(%d)$")
       if digit then
         if replaceDraft then draft="" end
@@ -768,11 +830,14 @@ local function action(c,id,now)
         if #draft<#tostring(fields[editField][2]) then draft=draft..digit end
       elseif id=="eraseValue" then
         draft=draft:sub(1,-2); replaceDraft=false
-      elseif id=="applyValue" or id=="primary" then
+      elseif id=="applyValue" or id=="primary" or id=="saveValuePreset" then
         local v,spec=tonumber(draft),fields[editField]
         if v and v>=spec[1] and v<=spec[2] and (v-spec[1])%spec[3]==0 then
           cfg[editField]=v; page,editField=valueParent,nil; pcall(save,c)
-          if id=="primary" and valueParent=="home" then wodIndex=nil; start(c,now) end
+          if id=="primary" and valueParent=="home" then wodIndex=nil; start(c,now)
+          elseif id=="saveValuePreset" and valueParent=="home" then
+            presetParent,page,replaceSlot,presetNotice="home","presets",nil,nil
+          end
         end
       end
     elseif id=="primary" and page=="home" then
@@ -874,7 +939,7 @@ function on_input(c,ev)
   return handled
 end
 function on_load(c)
-  loadSettings(c); applyOrientation(c); update(c)
+  loadSettings(c); savedSlots=presetStore.load(c.storage,modeFields,fields); applyOrientation(c); update(c)
 end
 function on_resume(c)
   applyOrientation(c); update(c)

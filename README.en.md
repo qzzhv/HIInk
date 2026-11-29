@@ -26,6 +26,7 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 
 - **Repeat your last workout.** Tap **Start** or press the upper side button. HIInk remembers your choice.
 - **Choose another timer.** Tap its name and then **Start**. Pick a preset or enter a value. In Tabata, **Adjust** lets you change work time, rest time and the number of rounds.
+- **Save a variation.** Adjust the timer and open **Presets** below the clock or **My presets** in the editor. Tap an empty slot. Each timer has three slots, and each slot stores its full set of parameters. Tap a saved configuration and press **Start** to use it again.
 - **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
 
 <details>
@@ -55,7 +56,9 @@ The app, segment font, manifest and icon live in `app/`. To preview the app, cho
 
 The clock uses a 13-segment grid for digits and the Pr, UP and En indicators. Run `python3 tools/build_clock_font.py` to generate the device outlines and `build/ClockSegment.bdf`. At full size the segments have a four-pixel gap. A separate outline keeps segments distinct in small previews.
 
-The menus and WORK/REST labels use Roboto Condensed SemiBold (600) in both languages. Six Material Icons cover playback, counting and page navigation. The fonts and their licenses live in `fonts/`. Rebuild menu glyphs with `python3 tools/build_menu_font.py` (fonttools), and panel labels and icons with `python3 tools/build_panel_labels.py` (Pillow). [Roboto Condensed](https://fonts.google.com/specimen/Roboto+Condensed) · [Material Icons](https://developers.google.com/fonts/docs/material_icons)
+Menus, buttons, timer names and exercises use the XTOS system font. The clock digits have their own segment geometry. The WORK and REST indicators use bitmap letters from Roboto Condensed SemiBold. Six Material Icons cover playback, counting and navigation.
+
+To regenerate the phase indicators and icons, download the pinned TTF and run `python3 tools/build_panel_labels.py --font /path/to/RobotoCondensed.ttf` with Pillow installed. The script checks the source SHA-256 before rendering. Ordinary builds use the pre-rendered assets in `app/`. [Roboto Condensed source](https://github.com/google/fonts/blob/69d0549e8fc7ad72e1531734c81237be401ec4fd/ofl/robotocondensed/RobotoCondensed%5Bwght%5D.ttf) · [Material Icons](https://developers.google.com/fonts/docs/material_icons)
 
 To build an installable package, use Python with `cryptography` and `Pillow` and the pinned XTApp packer.
 

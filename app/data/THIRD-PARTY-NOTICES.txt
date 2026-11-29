@@ -1,6 +1,6 @@
 Third-party notices for the reader application
 
-Roboto Condensed. Copyright 2011 The Roboto Project Authors. Source font metadata: Copyright 2011 Google Inc. All Rights Reserved. The interface uses converted outlines and bitmap subsets. Google Fonts distributes this binary with OFL 1.1; the binary also names Apache 2.0. Both notices are reproduced here. https://github.com/google/fonts/tree/main/ofl/robotocondensed
+Roboto Condensed. Copyright 2011 The Roboto Project Authors. Source font metadata: Copyright 2011 Google Inc. All Rights Reserved. The WORK and REST labels are bitmap subsets. Google Fonts distributes this binary with OFL 1.1; the binary also names Apache 2.0. Both notices are reproduced here. https://github.com/google/fonts/tree/main/ofl/robotocondensed
 
 Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
 

@@ -36,18 +36,8 @@ for name,height in pairs({small=17,medium=22,large=33}) do
     return math.floor(utf8.len(s)*height*0.58)
   end}
 end
-local frame,g,menuLabels={},{},{}
-local menuType=require("menu_type")
-local menuGlyphs=require("menu_glyphs").glyphs
-for _,face in pairs(menuType) do
-  local drawText=face.draw
-  function face:draw(g,x,y,s,color)
-    for ch in s:gmatch(utf8.charpattern) do assert(menuGlyphs[ch],"missing menu glyph "..ch) end
-    drawText(self,g,x,y,s,color)
-    menuLabels[#menuLabels+1]=s
-  end
-end
-function g:clear(color) frame={{"clear",color}}; menuLabels={} end
+local frame,g={},{}
+function g:clear(color) frame={{"clear",color}} end
 function g:rect(x,y,w,h,o)
   assert(x>=0 and y>=0 and w>0 and h>0 and x+w<=c.screen.width and y+h<=c.screen.height)
   frame[#frame+1]={"rect",x,y,w,h,o.color,o.fill and 0 or o.line_width}
@@ -101,7 +91,6 @@ local function tap(id,gesture)
   draw()
 end
 local function visible(needle)
-  for _,s in ipairs(menuLabels) do if s:find(needle,1,true) then return true end end
   for _,row in ipairs(frame) do
     if row[1]=="text" and row[4]:find(needle,1,true) then return true end
   end
@@ -512,4 +501,49 @@ for orientation=1,2 do
     tap("prev"); assert(button("wod1")); back()
   end
 end
-print("PASS: twelve WODs, quick starts, scorekeeping, clock wrap, both languages and saved screen orientations.")
+-- All board titles go through the same native text call, including the original AMRAP mockup.
+for _,sample in ipairs({{1,"AMRAP"},{3,"EMOM"},{4,"Tabata"}}) do
+  loadApp({["settings.txt"]="prep=0"})
+  tap("mode"..sample[1]); tap("primary")
+  local matches=0
+  for _,row in ipairs(frame) do
+    if row[1]=="text" and row[4]==sample[2] then
+      assert(row[5]=="large"); matches=matches+1
+    end
+  end
+  assert(matches==1,"board title must be a single native label")
+end
+for _,face in ipairs(require("panel_font")) do
+  for name in pairs(face.widths) do assert(name=="WORK" or name=="REST") end
+end
+-- Save two full Tabata variants, recall either after power cycling, and keep modes isolated.
+loadApp({["settings.txt"]="prep=0"})
+tap("mode4"); tap("editHome"); tap("+tabWork"); tap("-tabRest")
+tap("savedPresets"); tap("storeSlot1"); assert(visible("Saved preset 1")); back()
+tap("+tabRounds"); tap("+tabWork"); tap("savedPresets"); tap("storeSlot2")
+draw("presets")
+tap("storeSlot1"); assert(visible("Replace preset 1?")); back()
+tap("useSlot1"); assert(visible("8 × 21 / 9 s"))
+tap("mode1"); tap("customPreset"); tap("value3"); tap("value7"); tap("saveValuePreset")
+assert(not button("useSlot1")); tap("storeSlot1"); tap("useSlot1")
+tap("mode4"); loadApp(); tap("savedPresets"); tap("useSlot2")
+assert(visible("9 × 22 / 9 s")); tap("primary"); check("01",22,false,"WORK")
+loadApp(); tap("savedPresets"); tap("storeSlot1"); tap("confirmReplace"); tap("useSlot1")
+assert(visible("9 × 22 / 9 s"))
+tap("mode1"); tap("preset1"); tap("savedPresets"); tap("useSlot1"); tap("primary")
+check("00",37*60,false,"WORK")
+-- A failed save leaves the previous slot usable. Ignore malformed or out-of-range slots.
+loadApp({["settings.txt"]="language=1\norientation=2",["presets.txt"]="1=25\n2=0\n3=8,9\n10=20,10\n19=9"})
+tap("savedPresets"); assert(button("useSlot1") and not button("useSlot2") and not button("useSlot3"))
+local write=c.storage.write
+c.storage.write=function() return false end
+tap("storeSlot1"); tap("confirmReplace"); assert(visible("Ошибка сохранения"))
+c.storage.write=write
+tap("useSlot1"); tap("primary"); advance(10000); check("00",1500,false,"WORK")
+for m=1,6 do
+  loadApp({["settings.txt"]="mode="..m.."\nprep=0"})
+  tap("savedPresets"); tap("storeSlot3"); loadApp(); tap("savedPresets")
+  assert(button("useSlot3") and not button("useSlot2")); tap("useSlot3"); tap("primary")
+  assert(timer)
+end
+print("PASS: six timers, twelve WODs, native titles, preset storage, controls, languages and orientations.")
