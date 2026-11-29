@@ -31,8 +31,18 @@ for name,height in pairs({small=17,medium=22,large=33}) do
     return math.floor(utf8.len(s)*height*0.58)
   end}
 end
-local frame,g={},{}
-function g:clear(color) frame={{"clear",color}} end
+local frame,g,menuLabels={},{},{}
+local menuType=require("menu_type")
+local menuGlyphs=require("menu_glyphs").glyphs
+for _,face in pairs(menuType) do
+  local drawText=face.draw
+  function face:draw(g,x,y,s,color)
+    for ch in s:gmatch(utf8.charpattern) do assert(menuGlyphs[ch],"missing menu glyph "..ch) end
+    drawText(self,g,x,y,s,color)
+    menuLabels[#menuLabels+1]=s
+  end
+end
+function g:clear(color) frame={{"clear",color}}; menuLabels={} end
 function g:rect(x,y,w,h,o)
   assert(x>=0 and y>=0 and w>0 and h>0 and x+w<=c.screen.width and y+h<=c.screen.height)
   frame[#frame+1]={"rect",x,y,w,h,o.color,o.fill and 0 or o.line_width}
@@ -86,6 +96,7 @@ local function tap(id,gesture)
   draw()
 end
 local function visible(needle)
+  for _,s in ipairs(menuLabels) do if s:find(needle,1,true) then return true end end
   for _,row in ipairs(frame) do
     if row[1]=="text" and row[4]:find(needle,1,true) then return true end
   end
@@ -96,13 +107,14 @@ local function check(prefix,sec,rest,phase)
   local p,s,r,f=upvalue(on_draw,"face")(ms)
   assert((not prefix or p==prefix) and s==sec and r==rest and f==phase,
     string.format("%s %d %s %s, expected %s %d %s %s",p,s,tostring(r),f,tostring(prefix),sec,tostring(rest),phase))
-  assert(frame[1][1]=="clear" and frame[1][2]==(rest and 0 or 15))
+  local inverted=rest or upvalue(on_draw,"stage")=="paused"
+  assert(frame[1][1]=="clear" and frame[1][2]==(inverted and 15 or 0))
 end
 local function checkSegments(rest)
   -- At reader resolution both fields share the same ink, baseline and cap height.
   local top,bottom={},{}
   local lamps=0
-  local ink=rest and 15 or 0
+  local ink=(rest or upvalue(on_draw,"stage")=="paused") and 0 or 15
   for _,row in ipairs(frame) do
     if row[1]=="rect" and row[3]>=90 and row[3]<270 then
       assert(row[6]==ink,"digit lost contrast")
@@ -212,6 +224,15 @@ assert(not timer and key("back")==false and visible("Настройки"))
 draw("home")
 tap("settings")
 draw("settings")
+local minus=assert(button("-prep"))
+local strokeFound=false
+for _,row in ipairs(frame) do
+  if row[1]=="rect" and row[2]==minus.x+minus.w//2-9 and row[3]==minus.y+minus.h//2-1 then
+    if row[4]==19 and row[5]==3 and row[6]==15 then strokeFound=true end
+  end
+end
+assert(strokeFound and visible("10 с"),"decrement must draw a centred stroke")
+tap("-prep"); assert(visible("5 с")); tap("+prep"); assert(visible("10 с"))
 tap("en")
 back()
 assert(visible("Settings"))
@@ -229,12 +250,15 @@ quick(4)
 draw("setup")
 tap("primary")
 check("Pr",10,false,"GET READY")
+tap("primary"); check("Pr",10,false,"GET READY"); tap("primary")
 advance(9999); check("Pr",1,false,"GET READY")
 advance(1); check("01",20,false,"WORK")
 advance(13000); check("01",7,false,"WORK"); checkSegments(false); checkLampType(); draw("work")
+tap("primary"); check("01",7,false,"WORK"); checkSegments(false); draw("paused-work")
+tap("primary"); check("01",7,false,"WORK"); checkSegments(false)
 advance(7000); check("01",10,true,"REST")
 advance(3000); check("01",7,true,"REST"); checkSegments(true); checkLampType(); draw("rest")
-key("up"); assert(not timer and lease==0)
+key("up"); assert(not timer and lease==0); checkSegments(true); draw("paused-rest")
 advance(20000); check("01",7,true,"REST")
 key("up"); advance(7000); check("02",20,false,"WORK")
 advance(209999); check("08",1,true,"REST")
@@ -398,4 +422,20 @@ end
 c.screen.width,c.screen.height=480,800
 loadApp(); draw("portrait-home"); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); checkLampType(); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
+-- Exercise menu reflow and glyph coverage at both reader orientations.
+for _,dims in ipairs({{800,480},{480,800}}) do
+  c.screen.width,c.screen.height=table.unpack(dims)
+  for language=1,2 do
+    loadApp({["settings.txt"]="language="..language})
+    for mode=1,6 do
+      tap("mode"..mode)
+      if button("editHome") then tap("editHome"); back() end
+      tap("customPreset"); back()
+    end
+    tap("settings"); assert(button("-prep")); back()
+    tap("wods")
+    for i=1,6 do tap("wod"..i); back() end
+    back()
+  end
+end
 print("PASS: quick starts, WOD cards and shortcuts, numeric entry, six timers, scorekeeping, clock wrap, both languages and orientations.")

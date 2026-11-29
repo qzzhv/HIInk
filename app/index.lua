@@ -1,6 +1,7 @@
 -- CrossFit Clock for XTEINK X4 Pro / XTOS Licorice.
 local clockFont=require("clock_font")
 local panelFont=require("panel_font")
+local menuType=require("menu_type")
 local fields = {
   homeWod={0,6,1,0},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
@@ -119,14 +120,21 @@ local ink={[0]={fill=true,color=0},[15]={fill=true,color=15}}
 local function rect(g,x,y,w,h,color)
   g:rect(floor(x),floor(y),floor(w),floor(h),ink[color])
 end
+local function uiFonts(c)
+  local results=stage=="finished" and (plan.mode==5 or plan.mode==6)
+  return (stage=="setup" or scoreRound or results) and menuType or c.fonts
+end
 local function label(c,g,x,y,s,size,color,align)
-  local font=c.fonts[size]
+  local fonts=uiFonts(c)
+  local font=fonts[size]
   if align=="center" then x=x-font:measure(s)/2 elseif align=="right" then x=x-font:measure(s) end
-  g:text(floor(x),floor(y),s,{font=font,color=color})
+  if fonts==menuType then font:draw(g,x,y,s,color)
+  else g:text(floor(x),floor(y),s,{font=font,color=color}) end
 end
 local function fitLabel(c,g,x,y,s,size,color,align,maxWidth)
-  if c.fonts[size]:measure(s)>maxWidth and size=="large" then size="medium" end
-  if c.fonts[size]:measure(s)>maxWidth then size="small" end
+  local fonts=uiFonts(c)
+  if fonts[size]:measure(s)>maxWidth and size=="large" then size="medium" end
+  if fonts[size]:measure(s)>maxWidth then size="small" end
   label(c,g,x,y,s,size,color,align)
 end
 local function hit(x,y,w,h,id)
@@ -134,8 +142,14 @@ local function hit(x,y,w,h,id)
 end
 local function button(c,g,x,y,w,h,title,id,fg,selected)
   g:rect(floor(x),floor(y),floor(w),floor(h),{color=fg,line_width=selected and 3 or 1})
-  local line=tonumber(c.fonts.medium.line_height) or 24
-  fitLabel(c,g,x+w/2,y+(h-line)/2,title,"medium",fg,"center",w-10)
+  if title=="−" or title=="+" then
+    local cx,cy=floor(x+w/2),floor(y+h/2)
+    rect(g,cx-9,cy-1,19,3,fg)
+    if title=="+" then rect(g,cx-1,cy-9,3,19,fg) end
+  else
+    local line=tonumber(uiFonts(c).medium.line_height) or 24
+    fitLabel(c,g,x+w/2,y+(h-line)/2,title,"medium",fg,"center",w-10)
+  end
   hit(x,y,w,h,id)
 end
 
@@ -239,6 +253,7 @@ local function solidDigits(g,value,x,y,w,h,color)
   for ch in value:gmatch(".") do units=units+clockFont.glyphs[ch].advance end
   local scale=math.min(w/units,h/clockFont.height)
   x,y=x+(w-units*scale)/2,y+(h-clockFont.height*scale)/2
+  local contours=clockFont.gap*scale<2 and clockFont.smallContours or clockFont.contours
   local cellW=floor(clockFont.width*scale+.5)
   local cellH=floor(clockFont.height*scale+.5)
   local originY=floor(y+.5)
@@ -251,7 +266,7 @@ local function solidDigits(g,value,x,y,w,h,color)
     local glyph=clockFont.glyphs[ch]
     local originX=floor(x+.5)
     for _,index in ipairs(glyph.paths) do
-      local vertices=clockFont.contours[index]
+      local vertices=contours[index]
       local path={}
       for i=1,#vertices,2 do
         path[i]=originX+grid(vertices[i],clockFont.width,cellW)
@@ -291,7 +306,7 @@ end
 local function startButton(c,g,x,y,w,h,id)
   rect(g,x,y,w,h,15)
   local name=tr("Старт","Start")
-  local font=c.fonts.large
+  local font=menuType.large
   local left=x+(w-font:measure(name)-27)/2
   local cy=floor(y+h/2)
   g:polygon({floor(left),cy-9,floor(left),cy+9,floor(left+14),cy},ink[0])
@@ -367,7 +382,7 @@ local function drawHome(c,g,w,h)
       g:rect(listX,by,listW,rh,{color=15,line_width=2})
       rect(g,listX,by,6,rh,15)
     else rect(g,listX,by+rh-1,listW,1,15) end
-    fitLabel(c,g,listX+14,by+(rh-c.fonts.medium.line_height)/2,modeName(i),
+    fitLabel(c,g,listX+14,by+(rh-menuType.medium.line_height)/2,modeName(i),
              "medium",15,nil,listW-28)
     hit(listX,by,listW,rh,"mode"..i)
   end
@@ -483,10 +498,11 @@ local function drawLegend(g,face,title,x,y,w,h,fg,leftAligned)
 end
 
 local function boardLabel(c,g,x,y,w,h,title,fg,suggested)
+  local fonts=uiFonts(c)
   local size=suggested or "large"
-  if c.fonts[size]:measure(title)>w-8 then size="medium" end
-  if c.fonts[size]:measure(title)>w-8 then size="small" end
-  local font=c.fonts[size]
+  if fonts[size]:measure(title)>w-8 then size="medium" end
+  if fonts[size]:measure(title)>w-8 then size="small" end
+  local font=fonts[size]
   local left=x+(w-font:measure(title))/2
   local top=y+(h-(tonumber(font.line_height) or 25))/2
   label(c,g,left,top,title,size,fg)
@@ -516,7 +532,7 @@ local function boardFooter(c,g,w,h,fg,bg,second,id,countable)
     rect(g,right+icon+bar+math.max(3,floor(bh*.065)),iconY,bar,floor(bh*.56),bg)
     local textX=right+icon+2*bar+8
     boardLabel(c,g,textX,y,bw-(textX-right)-9,bh,first,bg)
-  else boardLabel(c,g,right,y,bw,bh,first,bg) end
+  else boardLabel(c,g,right,y,bw,bh,first,bg,stage=="paused" and "medium" or nil) end
   hit(right-8,top,w-right+8,band,"primary")
   local leftWidth=floor(w*(w>h and .30 or .42))
   if countable then
@@ -529,7 +545,7 @@ local function boardFooter(c,g,w,h,fg,bg,second,id,countable)
     if plan.mode==1 and laps>0 then
       -- Keep undo within thumb reach, with a quieter outline-free label.
       local left=margin+leftWidth+6
-      boardLabel(c,g,left,y,right-8-left,bh,"−1",bg,"medium")
+      boardLabel(c,g,left,y,right-8-left,bh,"-1",bg,"medium")
       hit(left,top,right-8-left,band,"undo")
     end
   elseif second then
@@ -606,7 +622,9 @@ local function drawRoundsResult(c,g,w,h,ms,fg)
 end
 
 local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
-  local fg,bg=rest and 15 or 0,rest and 0 or 15
+  local bg=(rest or stage=="paused") and 15 or 0
+  local fg=15-bg
+  g:clear(bg)
   if scoreRound then drawScore(c,g,w,h,seconds,phase,fg); return end
   local mode=plan.mode
   local wod=wodIndex and wods[wodIndex]
@@ -826,7 +844,6 @@ function on_draw(c,g)
   local ms=sync(now)
   if stage=="finished" then cancelAlarm(); wakeLock(c,now) end
   local prefix,sec,rest,phase=face(ms)
-  g:clear(rest and 0 or 15)
   board(c,g,w,h,ms,prefix,sec,rest,phase)
 end
 function on_input(c,ev)
