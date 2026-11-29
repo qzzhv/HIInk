@@ -31,7 +31,9 @@
 
 В каталоге `app/` лежат приложение, модуль сегментного шрифта, манифест и иконка. Для проверки в [inkemu](https://ermakov-oleg.github.io/inkemu/) выбери **Folder…** и укажи `app/`. Локальные тесты выполняются из каталога проекта командой `lua5.4 tests/session.lua`.
 
-Сегментный шрифт содержит цифры 0–9, двоеточие, пробел и буквы для кодов Pr, UP и En. Команда `python3 tools/build_clock_font.py` создаёт векторные контуры для читалки и отдельный растровый шрифт [Clock Segment](fonts/ClockSegment.bdf) из одного описания. Кнопки и меню используют системный шрифт.
+У всех знаков табло одна сетка из 13 неподвижных сегментов. Сегментный шрифт содержит цифры 0–9, двоеточие, пробел и буквы для кодов Pr, UP и En. Команда `python3 tools/build_clock_font.py` создаёт векторные контуры для читалки и отдельный растровый шрифт [Clock Segment](fonts/ClockSegment.bdf) из одного описания. Кнопки и меню используют системный шрифт.
+
+Индикаторы WORK и REST и надпись AMRAP используют Barlow Semi Condensed Bold. `python3 tools/build_panel_labels.py` готовит знаки для двух размеров индикаторов. Исходный шрифт и лицензия лежат в `fonts/barlow/`. Для работы приложения интернет не нужен. [Barlow Semi Condensed в Google Fonts](https://fonts.google.com/specimen/Barlow+Semi+Condensed).
 
 Для сборки нужен Python с пакетами `cryptography` и `Pillow`. Использован публичный упаковщик [touch-licorice-apps](https://github.com/omer-faruq-xteink/touch-licorice-apps/tree/e8309e49be1a98a5d664cd1247a0500e68237e7f).
 

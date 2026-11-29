@@ -127,6 +127,56 @@ local function checkSegments(rest)
   assert(top[1]==top[2] and bottom[1]==bottom[2] and bottom[1]-top[1]>=169)
   assert(lamps==2,"both phase windows must be drawn")
 end
+-- Compare the actual emitted R in both phase windows, ignoring only its ink polarity.
+local function checkLampType()
+  local w,h=c.screen.width,c.screen.height
+  local lw,lh=math.max(92,math.floor(w*.15)),math.max(38,math.floor(h*.08))
+  local lamps={}
+  for _,row in ipairs(frame) do
+    if row[1]=="rect" and row[4]==lw and row[5]==lh then lamps[#lamps+1]=row end
+  end
+  assert(#lamps==2)
+  local faces=require("panel_font")
+  local face=w>h and faces[1] or faces[2]
+  local function letter(lamp,word,offset)
+    local left=lamp[2]+math.floor((lw-face.widths[word])/2)+offset
+    local runs={}
+    for _,r in ipairs(frame) do
+      if r[1]=="rect" and r[2]>=left and r[2]+r[4]<=left+face.glyphs.R.advance and
+        r[3]>lamp[3] and r[3]+r[5]<lamp[3]+lh then
+        assert(r[6]==(lamp[7]==0 and 15-lamp[6] or lamp[6]))
+        runs[#runs+1]=table.concat({r[2]-left,r[3]-lamp[3],r[4],r[5]},",")
+      end
+    end
+    assert(#runs>0)
+    return table.concat(runs,";")
+  end
+  assert(letter(lamps[1],"WORK",face.glyphs.W.advance+face.glyphs.O.advance)==
+         letter(lamps[2],"REST",0),"WORK and REST must share an identical R")
+end
+
+local function checkDigitPlate()
+  local font=require("clock_font")
+  local plate=font.glyphs["8"].paths
+  assert(#plate==13)
+  local parts={}
+  for _,id in ipairs(plate) do parts[id]=true end
+  for ch in ("0123456789PrUPEn"):gmatch(".") do
+    for _,id in ipairs(font.glyphs[ch].paths) do assert(parts[id],"unexpected segment in "..ch) end
+  end
+  local drawDigits=upvalue(upvalue(on_draw,"board"),"solidDigits")
+  for _,height in ipairs({60,102,170}) do
+    g:clear(15)
+    drawDigits(g,"88",24.3,20,340,height,0)
+    assert(#frame==1+2*#plate)
+    local dx=frame[2+#plate][3]-frame[2][3]
+    for i=2,#plate+1 do
+      local a,b=frame[i],frame[i+#plate]
+      for j=3,#a,2 do assert(b[j]-a[j]==dx and b[j+1]==a[j+1],"glyph drift on pixel grid") end
+    end
+  end
+  draw()
+end
 local function loadApp(saved)
   if on_leave then on_leave(c) end
   if saved then prefs=saved end
@@ -157,6 +207,7 @@ local function returnHome()
 end
 
 loadApp({})
+checkDigitPlate()
 assert(not timer and key("back")==false and visible("Настройки"))
 draw("home")
 tap("settings")
@@ -180,9 +231,9 @@ tap("primary")
 check("Pr",10,false,"GET READY")
 advance(9999); check("Pr",1,false,"GET READY")
 advance(1); check("01",20,false,"WORK")
-advance(13000); check("01",7,false,"WORK"); checkSegments(false); draw("work")
+advance(13000); check("01",7,false,"WORK"); checkSegments(false); checkLampType(); draw("work")
 advance(7000); check("01",10,true,"REST")
-advance(3000); check("01",7,true,"REST"); checkSegments(true); draw("rest")
+advance(3000); check("01",7,true,"REST"); checkSegments(true); checkLampType(); draw("rest")
 key("up"); assert(not timer and lease==0)
 advance(20000); check("01",7,true,"REST")
 key("up"); advance(7000); check("02",20,false,"WORK")
@@ -345,6 +396,6 @@ end
 
 -- The firmware can report portrait dimensions even after landscape is requested.
 c.screen.width,c.screen.height=480,800
-loadApp(); draw("portrait-home"); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); draw("portrait-rest")
+loadApp(); draw("portrait-home"); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); checkLampType(); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
 print("PASS: quick starts, WOD cards and shortcuts, numeric entry, six timers, scorekeeping, clock wrap, both languages and orientations.")

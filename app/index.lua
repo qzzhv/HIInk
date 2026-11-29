@@ -1,5 +1,6 @@
 -- CrossFit Clock for XTEINK X4 Pro / XTOS Licorice.
 local clockFont=require("clock_font")
+local panelFont=require("panel_font")
 local fields = {
   homeWod={0,6,1,0},
   mode={1,6,1,1}, language={1,2,1,1}, prep={0,30,5,10}, minutes={1,90,1,12},
@@ -238,14 +239,23 @@ local function solidDigits(g,value,x,y,w,h,color)
   for ch in value:gmatch(".") do units=units+clockFont.glyphs[ch].advance end
   local scale=math.min(w/units,h/clockFont.height)
   x,y=x+(w-units*scale)/2,y+(h-clockFont.height*scale)/2
+  local cellW=floor(clockFont.width*scale+.5)
+  local cellH=floor(clockFont.height*scale+.5)
+  local originY=floor(y+.5)
+  -- Snap the two halves about the same pixel centre, independently of the pen position.
+  local function grid(v,extent,pixels)
+    if v>extent/2 then return pixels-floor((extent-v)*scale+.5) end
+    return floor(v*scale+.5)
+  end
   for ch in value:gmatch(".") do
     local glyph=clockFont.glyphs[ch]
+    local originX=floor(x+.5)
     for _,index in ipairs(glyph.paths) do
       local vertices=clockFont.contours[index]
       local path={}
       for i=1,#vertices,2 do
-        path[i]=floor(x+vertices[i]*scale+.5)
-        path[i+1]=floor(y+vertices[i+1]*scale+.5)
+        path[i]=originX+grid(vertices[i],clockFont.width,cellW)
+        path[i+1]=originY+grid(vertices[i+1],clockFont.height,cellH)
       end
       g:polygon(path,ink[color])
     end
@@ -455,56 +465,20 @@ local function phaseName(phase)
   else return tr("Остановлено","Stopped") end
 end
 
--- Monochrome outlines for the fixed legends on the clock face, in native pixels.
--- The second set of contours cuts out the counters inside letters.
-local legends={
-  ["AMRAP"]={width=141,height=35,
-    ink={{11,0, 18,1, 18,5, 19,5, 19,9, 20,9, 20,13, 21,13, 21,17, 22,17, 22,21, 23,21, 26,35, 19,35, 17,28, 8,28, 7,35, 0,35, 1,27, 3,24, 4,16, 5,16, 5,11, 7,8, 7,3, 8,3, 8,1, 11,1},
-      {54,0, 59,1, 59,34, 52,35, 52,14, 51,14, 47,28, 41,28, 37,14, 36,14, 36,35, 29,35, 29,1, 38,1, 43,19, 45,19, 46,12, 49,7, 49,3, 50,3, 50,1, 54,1},
-      {65,0, 81,1, 85,4, 86,17, 81,22, 84,26, 84,29, 85,29, 87,35, 80,35, 79,34, 75,23, 71,23, 71,35, 64,34, 64,31, 65,31, 64,13, 65,13, 65,9, 64,9, 64,5, 65,4, 64,4, 64,1},
-      {120,0, 136,1, 141,7, 140,20, 136,23, 133,23, 133,24, 126,24, 126,35, 119,35, 119,1},
-      {97,1, 107,1, 110,15, 111,15, 111,19, 112,19, 113,28, 115,31, 115,35, 108,35, 107,28, 97,28, 96,35, 89,35, 90,30, 91,30, 91,26, 92,26, 94,13, 95,13, 95,9, 96,9, 96,5, 97,5}},
-    holes={{72,7, 71,7, 71,16, 76,17, 76,16, 78,16, 79,12, 80,12, 79,8},
-      {127,7, 126,7, 126,17, 133,17, 134,16, 134,9, 132,7},
-      {13,8, 12,8, 12,12, 11,12, 10,22, 16,22},
-      {103,9, 101,10, 99,22, 105,22}},
-  },
-  ["WORK"]={width=95,height=24,
-    ink={{0,0, 5,0, 8,15, 9,15, 12,0, 18,1, 20,14, 22,14, 24,0, 29,0, 28,9, 27,9, 24,23, 18,23, 16,12, 14,9, 11,23, 5,23},
-      {37,0, 46,0, 51,5, 51,18, 45,24, 38,24, 32,18, 32,6, 33,6, 34,2, 36,2},
-      {56,0, 68,0, 72,3, 73,9, 72,9, 72,12, 69,14, 69,16, 71,17, 73,23, 67,23, 64,15, 61,15, 61,23, 56,23},
-      {77,0, 82,0, 82,9, 84,9, 84,7, 87,5, 87,3, 90,0, 95,0, 95,2, 92,4, 92,6, 89,8, 88,11, 89,11, 90,15, 92,16, 92,18, 94,19, 95,23, 89,23, 87,17, 84,14, 82,16, 82,23, 77,23}},
-    holes={{40,4, 37,7, 37,16, 39,19, 42,20, 42,19, 45,19, 45,17, 46,17, 46,7, 44,4},
-      {62,4, 61,4, 61,11, 66,11, 67,5}},
-  },
-  ["REST"]={width=87,height=24,
-    ink={{1,0, 14,0, 18,3, 18,11, 14,15, 16,16, 19,23, 13,23, 10,15, 6,15, 6,23, 1,23, 1,21, 0,21, 1,12, 0,12, 0,6, 1,6, 1,3, 0,3, 0,1},
-      {25,0, 41,0, 41,4, 30,4, 30,9, 39,9, 39,14, 30,14, 30,19, 41,19, 41,23, 25,23},
-      {50,0, 60,0, 63,3, 63,7, 59,7, 58,4, 52,4, 53,9, 57,9, 64,14, 64,19, 61,23, 51,24, 46,20, 46,16, 50,16, 53,20, 57,20, 59,18, 58,15, 50,13, 46,8, 48,1, 50,1},
-      {68,0, 86,0, 87,1, 87,4, 80,4, 80,23, 74,23, 75,22, 75,5, 68,4}},
-    holes={{7,4, 6,4, 6,11, 11,11, 13,9, 13,6, 11,4}},
-  },
-
-}
-
-local function drawLegend(g,title,x,y,w,h,fg,leftAligned)
-  local glyph=legends[title]
-  if not glyph then return false end
-  local scale=math.min(1,w/glyph.width,h/glyph.height)
-  if not leftAligned then x=x+(w-glyph.width*scale)/2 end
-  y=y+(h-glyph.height*scale)/2
-  local function paint(contours,color)
-    for _,vertices in ipairs(contours) do
-      local points={}
-      for i=1,#vertices,2 do
-        points[i]=floor(x+vertices[i]*scale+.5)
-        points[i+1]=floor(y+vertices[i+1]*scale+.5)
-      end
-      g:polygon(points,ink[color])
+-- Both windows use the same face, whole-pixel advances and baseline.
+local function drawLegend(g,face,title,x,y,w,h,fg,leftAligned)
+  local width=face.widths[title]
+  if not width then return false end
+  local pen=leftAligned and floor(x) or floor(x+(w-width)/2)
+  local top=floor(y+(h-face.height)/2)
+  for ch in title:gmatch(".") do
+    local glyph=face.glyphs[ch]
+    local runs=glyph.rects
+    for i=1,#runs,4 do
+      rect(g,pen+runs[i],top+runs[i+1],runs[i+2],runs[i+3],fg)
     end
+    pen=pen+glyph.advance
   end
-  paint(glyph.ink,fg)
-  paint(glyph.holes,15-fg)
   return true
 end
 
@@ -667,12 +641,14 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local lampW=math.max(92,floor(w*.15))
   local lampGap=math.max(10,floor(w*.018))
   local lampX=landscape and floor(w*.36) or floor((w-2*lampW-lampGap)/2)
+  local face=panelFont[1]
+  if math.max(face.widths.WORK,face.widths.REST)>lampW-12 or face.height>lampH-6 then face=panelFont[2] end
   for i,title in ipairs({"WORK","REST"}) do
     local x=lampX+(i-1)*(lampW+lampGap)
     local active=phase==title
     if active then rect(g,x,lampY,lampW,lampH,fg)
     else outline(g,x,lampY,lampW,lampH,fg) end
-    drawLegend(g,title,x,lampY,lampW,lampH,active and bg or fg)
+    drawLegend(g,face,title,x,lampY,lampW,lampH,active and bg or fg)
   end
   local nameY=landscape and lampY or lampY+lampH+20
   local nameWidth=landscape and lampX-margin-12 or w-2*margin
@@ -680,7 +656,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   if c.fonts.large:measure(name)>nameWidth then size="medium" end
   if c.fonts[size]:measure(name)>nameWidth then size="small" end
   local titleY=nameY+(lampH-(tonumber(c.fonts[size].line_height) or 25))/2
-  if not drawLegend(g,name,margin,nameY,nameWidth,lampH,fg,true) then
+  if not drawLegend(g,face,name,margin,nameY,nameWidth,lampH,fg,true) then
     label(c,g,margin,titleY,name,size,fg)
     label(c,g,margin+1,titleY,name,size,fg)
   end
