@@ -36,6 +36,13 @@ function g:rect(x,y,w,h,o)
   assert(x>=0 and y>=0 and w>0 and h>0 and x+w<=c.screen.width and y+h<=c.screen.height)
   frame[#frame+1]={"rect",x,y,w,h,o.color,o.fill and 0 or o.line_width}
 end
+function g:polygon(points,o)
+  assert(o.fill and #points>=6 and #points<=256 and #points%2==0)
+  for i=1,#points,2 do
+    assert(points[i]>=0 and points[i]<=c.screen.width and points[i+1]>=0 and points[i+1]<=c.screen.height)
+  end
+  frame[#frame+1]={"polygon",o.color,table.unpack(points)}
+end
 function g:text(x,y,s,o)
   assert(x>=0 and y>=0 and x<c.screen.width and y<c.screen.height)
   frame[#frame+1]={"text",x,y,s,o.font.name,o.color}
@@ -88,22 +95,36 @@ local function check(prefix,sec,rest,phase)
   local p,s,r,f=upvalue(on_draw,"face")(ms)
   assert((not prefix or p==prefix) and s==sec and r==rest and f==phase,
     string.format("%s %d %s %s, expected %s %d %s %s",p,s,tostring(r),f,tostring(prefix),sec,tostring(rest),phase))
-  assert(frame[1][1]=="clear" and frame[1][2]==(rest and 15 or 0))
+  assert(frame[1][1]=="clear" and frame[1][2]==(rest and 0 or 15))
 end
 local function checkSegments(rest)
-  local right,left=0,0
+  -- At reader resolution both fields share the same ink, baseline and cap height.
+  local top,bottom={},{}
+  local lamps=0
+  local ink=rest and 15 or 0
   for _,row in ipairs(frame) do
-    if row[1]=="rect" and row[3]>c.screen.height*.22 and row[3]<c.screen.height*.64 then
-      if row[2]>c.screen.width/2 then
-        assert(row[6]==(rest and 0 or 15),"time digits lost contrast")
-        right=right+1
-      elseif row[2]<c.screen.width*.23 then
-        assert(row[6]==(rest and 15 or 0),"round digits lost contrast")
-        left=left+1
+    if row[1]=="rect" and row[3]>=90 and row[3]<270 then
+      assert(row[6]==ink,"digit lost contrast")
+      local group=row[2]<260 and 1 or 2
+      top[group]=math.min(top[group] or 480,row[3])
+      bottom[group]=math.max(bottom[group] or 0,row[3]+row[5])
+    end
+    if row[1]=="polygon" and row[4]>=90 and row[4]<270 then
+      local group=row[3]<260 and 1 or 2
+      assert(row[2]==ink)
+      for i=4,#row,2 do
+        top[group]=math.min(top[group] or 480,row[i])
+        bottom[group]=math.max(bottom[group] or 0,row[i])
       end
     end
+    if row[1]=="rect" and row[3]==292 and row[4]==120 then
+      lamps=lamps+1
+      local active=(row[2]==288)~=rest
+      assert((row[7]==0)==active,"incorrect phase lamp")
+    end
   end
-  assert(right>10 and left>10,"missing seven-segment digits")
+  assert(top[1]==top[2] and bottom[1]==bottom[2] and bottom[1]-top[1]>=169)
+  assert(lamps==2,"both phase windows must be drawn")
 end
 local function loadApp(saved)
   if on_leave then on_leave(c) end
@@ -181,7 +202,7 @@ tap("secondary"); tap("+cap"); tap("primary"); advance(62000); check("En",60,fal
 returnHome()
 quick(1); tap("primary"); tap("count","swipe_left"); check("00",720,false,"WORK")
 key("down"); tap("count"); check("02",720,false,"WORK")
-draw("amrap")
+assert(button("count").w==800 and button("count").h>=390)
 tap("undo"); check("01",720,false,"WORK")
 tap("undo"); check("00",720,false,"WORK")
 if button("undo") then tap("undo"); check("00",720,false,"WORK") end
@@ -277,8 +298,18 @@ tap("prev"); assert(visible("Points  5") and visible("1/4")); returnHome()
 quick(6); tap("primary"); advance(1000); tap("count"); check("02",180,true,"REST")
 back(); tap("secondary"); returnHome()
 
+-- Match the approved AMRAP frame through the same taps and clock as the reader.
+loadApp({["settings.txt"]="prep=0"})
+quick(1); tap("primary")
+tap("lapKey"); tap("count"); key("down"); advance(198000)
+check("03",522,false,"WORK"); checkSegments(false); draw("amrap")
+assert(button("primary").h>=80 and button("lapKey").h>=80)
+tap("primary"); assert(not button("count") and not button("lapKey"))
+tap("primary"); tap("undo"); check("02",522,false,"WORK")
+back(); tap("secondary"); returnHome()
+
 -- The firmware can report portrait dimensions even after landscape is requested.
 c.screen.width,c.screen.height=480,800
-loadApp(); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST")
+loadApp(); quick(4); tap("primary"); advance(20000); check("01",10,true,"REST"); draw("portrait-rest")
 on_leave(c); assert(not timer and lease==0)
 print("PASS: six timers, six WODs, scores, input, polarity, clock wrap, language, persistence and both layouts.")
