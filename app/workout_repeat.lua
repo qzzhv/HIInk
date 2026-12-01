@@ -131,6 +131,11 @@ function M.comparison(previous, current, tr, mmss, font, width)
   end
   append(previous,a,tr("Было: ", "Previous: "))
   append(current,b,tr("Сейчас: ", "Current: "))
+  for _,attempt in ipairs({previous,current}) do
+    for _,block in ipairs(attempt.blocks or {}) do
+      if block.status=="EARLY" then return lines end
+    end
+  end
   if previous.mode == current.mode and previous.setup and equal(previous.setup,current.setup)
     and equal(previous.program,current.program) and previous.status == current.status
     and (current.status == "FINISH" or current.status == "TIME CAP") then

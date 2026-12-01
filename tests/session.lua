@@ -1185,7 +1185,7 @@ do
   tap("blocks"); tap("blockAdd"); tap("blockMode2"); tap("blockSave")
   tap("blockAdd"); tap("blockMode0"); value("restSeconds",2); tap("blockSave")
   tap("blockAdd"); tap("blockMode3"); value("every",15); value("emomRounds",1); tap("blockSave")
-  tap("primary"); advance(13000); tap("secondary"); check("02",2,true,"REST")
+  tap("primary"); advance(13000); tap("nextBlock1"); check("02",2,true,"REST")
   advance(33000); contains(summaryText(),"Blocks completed: 3/3","00:13","00:02","00:15")
   -- A capped block ends at its cap and an interrupted plan keeps measured work from both blocks.
   loadApp({["settings.txt"]="prep=0\nlanguage=1\norientation=2"})
@@ -1209,6 +1209,52 @@ do
   advance(17000); check("01",0,false,"WORK"); advance(4500); tap("lapKey")
   contains(summaryText(),"Blocks completed: 3/3","00:03","00:49","5 pts","00:04")
   loadApp(); tap("history"); tap("entry1"); contains(summaryText(),"5 pts")
+
+  -- Timed, manual work and manual rest share one plan and keep their actual durations.
+  for _,orientation in ipairs({1,2}) do
+    loadApp({["settings.txt"]="prep=5\nlanguage=2\norientation="..orientation})
+    tap("blocks")
+    for _,mode in ipairs({9,8,3,9}) do
+      tap("blockAdd"); tap("blockMode"..mode)
+      if mode==3 then value("every",15); value("emomRounds",2) end
+      tap("blockSave")
+      if mode==9 and visible("1 · Rest") and not visible("2 · Work") then assert(not button("primary")) end
+    end
+    loadApp(); tap("blocks"); assert(visible("Until tap"))
+    tap("primary"); assert(not button("nextBlock1")); advance(5000)
+    advance(95000); check("01",95,true,"REST"); tap("nextBlock1")
+    advance(12345); check("02",12,false,"WORK")
+    tap("primary"); advance(60000); tap("nextBlock2")
+    check("01",15,false,"WORK"); assert(visible("Paused"))
+    tap("primary"); advance(4200); tap("nextBlock3"); check("04",0,true,"REST")
+    advance(72000); key("down")
+    local record=c.json:decode(prefs["history-000001.json"])[1]
+    assert(record.status=="FINISH" and record.ms==183545 and #record.blocks==4)
+    assert(record.blocks[2].ms==12345 and record.blocks[3].ms==4200 and record.blocks[3].status=="EARLY")
+    assert(record.blocks[1].status=="FINISH" and record.blocks[4].status=="FINISH")
+    contains(summaryText(),"ended early","01:12")
+    loadApp(); tap("history"); tap("entry1"); tap("repeatHistory")
+    assert(visible("2 · Work") and visible("Until tap")); tap("primary"); advance(5000)
+    tap("nextBlock1"); tap("nextBlock2"); advance(30000); check("04",0,true,"REST")
+    advance(1000); tap("nextBlock4")
+    local repeated=c.json:decode(prefs["history-000001.json"])[2]
+    assert(repeated.repeatOf==record.id and repeated.ms==31000 and repeated.blocks[3].status=="FINISH")
+  end
+
+  -- A tap spanning the automatic boundary must not also end the following block.
+  loadApp({["settings.txt"]="prep=0\nlanguage=1"})
+  tap("blocks"); tap("blockAdd"); tap("blockMode0"); value("restSeconds",2); tap("blockSave")
+  tap("blockAdd"); tap("blockMode1"); tap("blockSave"); tap("primary"); advance(1900)
+  local nextTarget=assert(button("nextBlock1"))
+  local x,y=nextTarget.x+12,nextTarget.y+12
+  on_input(c,{type="pointer",phase="down",x=x,y=y}); advance(200)
+  on_input(c,{type="pointer",phase="up",x=x,y=y}); draw()
+  assert(visible("Завершить план") and button("nextBlock2"))
+  advance(3400); tap("lapKey"); tap("nextBlock2")
+  local final=c.json:decode(prefs["history-000001.json"])[1]
+  assert(final.status=="FINISH" and final.ms==5500 and final.blocks[1].status=="FINISH")
+  assert(final.blocks[2].status=="EARLY" and final.blocks[2].splits[1]==3500)
+  contains(summaryText(),"досрочно")
 end
 -- A full private directory still permits editing old workouts. Reading one
 -- page uses one group even with all 510 history files present.

@@ -90,7 +90,7 @@ def capture(state_dir, language):
 
         plan = launch("block-plan")
         plan.tap_text("Блоки")
-        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", None, None),
+        for mode, old, new in (("EMOM", "10", "6"), ("Отдых по таймеру", None, None),
                                ("AMRAP", "10 мин", "8")):
             plan.tap_text("+ Блок")
             plan.tap_text(mode)
@@ -102,6 +102,21 @@ def capture(state_dir, language):
         expected = ("Всего 15:30", "1 · EMOM", "06:00", "2 · Отдых", "01:30", "3 · AMRAP", "08:00")
         assert all(plan.has_text(text) for text in expected)
         shot(plan).save(DESIGN / "block-plan.png")
+
+        manual = launch("manual-blocks")
+        manual.tap_text("Блоки")
+        for mode in ("Работа", "Отдых"):
+            manual.tap_text("+ Блок")
+            manual.tap_text(mode)
+            manual.tap_text("Сохранить блок")
+        manual.tap_text(start)
+        manual.advance(57_000)
+        manual.tap_text("Следующий блок")
+        manual.advance(23_000)
+        assert manual.has_text("Завершить план") and manual.has_text("2/2 · Отдых")
+        shot(manual).save(DESIGN / "manual-rest.png")
+        manual.tap_text("Завершить план")
+        assert manual.has_text("Блоков завершено: 2/2")
 
     emu = launch("portrait")
     emu.tap_text(settings)

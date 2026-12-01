@@ -60,6 +60,8 @@ Chain timers and rest periods into a single workout. For example, a 6-minute EMO
 
 [Three-block workout on the reader (Russian)](docs/design/block-plan.png)
 
+Choose **Work** or **Rest** marked **Until tap** for an open-ended block. The clock counts up. Tap **Next block** to advance, including during a timed interval, or **Finish plan** on the last block. History keeps the actual time spent in each block.
+
 ## History and results
 
 Open **History** on the home screen and choose a workout to see the same summary you saw at the finish. In AMRAP, compare each round with your average and fastest round. In Stations, check each round’s points and the total. History stays on the reader. If the reader loses power, the interrupted workout keeps its last saved marks.

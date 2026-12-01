@@ -88,7 +88,7 @@ end
 local function blockResult(ms,status)
   local recordedScores={}
   for i,v in pairs(scores) do recordedScores[tostring(i)]=v end
-  return {mode=plan.mode,ms=floor(ms),status=status,splits=splits,scores=recordedScores,
+  return {mode=plan.mode,ms=floor(ms),status=compound.early and "EARLY" or status,splits=splits,scores=recordedScores,
           rounds=measuredRounds(ms),target=plan[roundFields[plan.mode]] or 0}
 end
 local function sync(now)
@@ -107,7 +107,8 @@ local function sync(now)
     compound.index,compound.dirty=compound.index+1,true
     ms=math.max(0,ms-bank)
     plan=compound.program[compound.index]
-    bank,anchor,roundStart,stage=ms,now,0,"running"
+    bank,anchor,roundStart,stage=ms,now,0,compound.pauseNext and "paused" or "running"
+    compound.early,compound.pauseNext=nil,nil
     splits,scores,scoreRound,result={},{},nil,nil
   end
   if scoreRound and stage=="running" then
@@ -120,6 +121,10 @@ local function face(ms)
   if stage=="finished" then return "En",floor(ms/1000),false,result end
   if ms<0 then return "Pr",ceil(-ms/1000),false,"GET READY" end
   local sec=floor(ms/1000)
+  if Blocks.isManual(plan.mode) then
+    local rest=plan.mode==Blocks.manualRest
+    return string.format("%02d",compound.index),sec,rest,rest and "REST" or "WORK"
+  end
   if plan.mode==0 then return string.format("%02d",compound.index),duration()-sec,true,"REST" end
   if plan.mode==1 then return string.format("%02d",#splits),duration()-sec,false,"WORK" end
   if plan.mode==2 then
@@ -260,7 +265,8 @@ local modes = {
   {"Табата", "Tabata"}, {"Станции", "Stations"}, {"Раунды на время", "Each round for time"}
 }
 local function modeName(n)
-  if n==0 then return tr("Отдых","Rest") end
+  if n==0 or n==Blocks.manualRest then return tr("Отдых","Rest") end
+  if n==Blocks.manualWork then return tr("Работа","Work") end
   if n==7 then return tr("Блоки","Blocks") end
   return tr(modes[n][1], modes[n][2])
 end
@@ -943,7 +949,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local second,id
   if stage=="paused" then
     second,id=ms<0 and tr("Отменить","Cancel") or tr("Стоп","Stop"),"secondary"
-  elseif ms>=0 and mode==2 and plan.timeRounds==0 then second,id=tr("Финиш","Finish"),"secondary"
+  elseif not compound and ms>=0 and mode==2 and plan.timeRounds==0 then second,id=tr("Финиш","Finish"),"secondary"
   elseif rest and mode==5 then
     local round=stationAt(ms)
     second,id=tr("Очки за раунд ","Score round ")..round,"score"..round
@@ -983,9 +989,14 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   local status
   if stage=="paused" then status=tr("Пауза","Paused")
   elseif phase~="WORK" and phase~="REST" then status=phaseName(phase) end
-  if status then fitLabel(c,g,margin,18,status,"large",fg,nil,w*.49-margin) end
+  local canAdvance=compound and ms>=0
+  if canAdvance then
+    local title=compound.index==#compound.program and tr("Завершить план","Finish plan") or tr("Следующий блок","Next block")
+    button(c,g,margin,8,math.min(232,floor(w*.44)),48,title,"nextBlock"..compound.index,fg)
+  end
+  if status then fitLabel(c,g,margin,canAdvance and 58 or 18,status,canAdvance and "medium" or "large",fg,nil,w*.49-margin) end
   local hint,detail,nextUp
-  if mode==0 and rest then
+  if (mode==0 or mode==Blocks.manualRest) and rest then
     nextUp=Blocks.nextName(tr,modeName) or phaseName("FINISH")
   elseif mode==2 then
     if plan.cap>0 then hint=tr("Лимит  ","Time cap  ")..mmss(plan.cap*60) end
@@ -1297,7 +1308,12 @@ local function action(c,id,now)
   end
   local ms=elapsed(now)
   local score=tonumber(id:match("^score(%d+)$"))
-  if score and plan.mode==5 then
+  if compound and (stage=="running" or stage=="paused") and ms>=0
+    and (id=="nextBlock"..compound.index or id=="secondary" and stage=="running" and Blocks.isManual(plan.mode)) then
+    compound.early=not (Blocks.isManual(plan.mode) or plan.mode==2 and plan.timeRounds==0)
+    compound.pauseNext=stage=="paused"
+    bank,stage,result=ms,"finished","FINISH"
+  elseif score and plan.mode==5 then
     local round,station=stationAt(ms)
     if stage=="running" and ms>=0 and station==0 and score==round then
       scoreRound,scoreDraft=score,scores[score] and tostring(scores[score]) or ""
@@ -1344,11 +1360,20 @@ function on_draw(c,g)
     fitLabel(c,g,18,56,tr("Ошибка записи истории","History save failed"),"small",(rest or stage=="paused") and 0 or 15,nil,w-36)
   end
 end
+local pressedBlock
 function on_input(c,ev)
+  if ev.type=="pointer" and ev.phase=="down" then
+    pressedBlock=compound and (stage=="running" or stage=="paused") and compound.index
+  end
   if ev.phase~="up" then return true end
   local now=c.clock:millis()
   local previous,editing,block=stage,scoreRound,compound and compound.index
   sync(now)
+  if ev.type=="pointer" then
+    local stale=pressedBlock and (not compound or pressedBlock~=compound.index)
+    pressedBlock=nil
+    if stale then update(c); return true end
+  end
   if previous~=stage or editing~=scoreRound or block~=(compound and compound.index) then update(c); return true end
   local id
   if ev.type=="key" then
