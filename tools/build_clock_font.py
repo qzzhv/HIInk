@@ -63,6 +63,10 @@ STROKES = {
 
 def outlines(strokes):
     on = {part for stroke in strokes for part in STROKES[stroke]}
+    if {"UL", "LL"} <= on:
+        on.add("ML")
+    if {"UR", "LR"} <= on:
+        on.add("MR")
     return [path for name, path in PLATE.items() if name in on]
 
 

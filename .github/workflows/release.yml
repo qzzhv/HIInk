@@ -29,12 +29,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y lua5.4 python3-cryptography python3-pil
       - name: Exercise the reader interface and timers
-        run: lua5.4 tests/session.lua
+        run: |
+          lua5.4 tests/session.lua
+          lua5.4 tests/workout_result.lua
       - name: Package and inspect the app
         run: |
           args=()
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=(--tag "$GITHUB_REF_NAME"); fi
           /usr/bin/python3 tools/build_release.py --packer .packer/xtpack.py "${args[@]}"
+          /usr/bin/python3 tests/package.py --packer .packer/xtpack.py dist/HIInk.xtapp
           (cd dist && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

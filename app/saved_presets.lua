@@ -14,13 +14,16 @@ function M.load(storage,modeFields,fields)
     local id,raw=line:match("^(%d+)=([%d,]+)$")
     local index=tonumber(id)
     if index and index>=1 and index<=#modeFields*M.perMode then
-      local keys=modeFields[math.floor((index-1)/M.perMode)+1]
+      local mode=math.floor((index-1)/M.perMode)+1
+      local keys=modeFields[mode]
+      -- For Time presets written before round goals contained only the cap.
+      if mode==2 and raw:match("^%d+$") then raw=raw..",0" end
       local snapshot,count={},0
       for part in (raw..","):gmatch("([^,]*),") do
         count=count+1
         local key=keys[count]
         local spec,value=fields[key],tonumber(part)
-        if not spec or not value or value<spec[1] or value>spec[2] or (value-spec[1])%spec[3]~=0 then break end
+        if not spec or not value or value<spec[1] or value>spec[2] then break end
         snapshot[key]=value
       end
       if count==#keys and snapshot[keys[count]] then slots[index]=snapshot end

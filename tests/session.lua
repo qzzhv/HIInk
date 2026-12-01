@@ -12,7 +12,7 @@ local function upvalue(fn, name)
 end
 local ms, timer, lease = 0,nil,0
 local prefs = {}
-local c = {screen={width=800,height=480},fonts={},device={},clock={},storage={}}
+local c = {screen={width=800,height=480},fonts={},device={},clock={},storage={},json={}}
 function c.screen:set_orientation(value)
   assert(value=="landscape" or value=="portrait")
   self.orientation=value
@@ -20,8 +20,56 @@ function c.screen:set_orientation(value)
   self.height=value=="portrait" and 800 or 480
 end
 function c.clock:millis() return ms % 4294967296 end
-function c.storage:read(key) return prefs[key] end
-function c.storage:write(key,value) prefs[key]=value end
+function c.clock:now()
+  return {valid=true,year=2026,month=12,day=1,hour=10,minute=(ms//60000)%60,second=(ms//1000)%60}
+end
+function c.storage:read(key)
+  if prefs[key]==nil then return nil,"not_found" end
+  return prefs[key]
+end
+function c.storage:write(key,value)
+  assert(type(value)=="string")
+  prefs[key]=value
+  return true
+end
+function c.storage:list()
+  local names={}
+  for k in pairs(prefs) do names[#names+1]=k end
+  return names
+end
+-- XTApp JSON accepts string-keyed objects and dense arrays. Each decode returns
+-- fresh tables, like a device reading the serialized value after relaunch.
+local encoded={}
+local function jsonCopy(value)
+  local kind=type(value)
+  if kind~="table" then
+    assert(kind=="string" or kind=="boolean" or kind=="number" and math.abs(value)<math.huge)
+    return value
+  end
+  local copy,count,maxIndex,object={},0,0,false
+  for k,v in pairs(value) do
+    if type(k)=="number" then
+      assert(k>=1 and k%1==0,"invalid JSON array index")
+      maxIndex=math.max(maxIndex,k)
+    else
+      assert(type(k)=="string","invalid JSON key")
+      object=true
+    end
+    copy[k]=jsonCopy(v)
+    count=count+1
+  end
+  assert(maxIndex==0 or not object and maxIndex==count,"mixed or sparse JSON array")
+  return copy
+end
+function c.json:encode(value)
+  encoded[#encoded+1]=jsonCopy(value)
+  return tostring(#encoded)
+end
+function c.json:decode(token)
+  local stored=encoded[tonumber(token)]
+  if stored==nil then return nil,"invalid JSON" end
+  return jsonCopy(stored)
+end
 function c.device:keep_awake(value) lease=value end
 local redraws=0
 local pendingDeferral,frameDeferral
@@ -52,12 +100,25 @@ function g:rect(x,y,w,h,o)
   assert(x>=0 and y>=0 and w>0 and h>0 and x+w<=c.screen.width and y+h<=c.screen.height)
   frame[#frame+1]={"rect",x,y,w,h,o.color,o.fill and 0 or o.line_width}
 end
+function g:pattern(x,y,w,h,o)
+  assert(o.kind=="dot" and o.density==50)
+  frame[#frame+1]={"checker",o.color,x,y,w,h}
+end
+function g:line(x1,y1,x2,y2,o)
+  assert(x1+y1==x2+y2 and (x1+y1)%2==0,"checker mask must clear alternate diagonals")
+  frame[#frame+1]={"line",o.color,x1,y1,x2,y2}
+end
 function g:polygon(points,o)
-  assert(o.fill and #points>=6 and #points<=256 and #points%2==0)
+  assert(#points>=6 and #points<=256 and #points%2==0)
   for i=1,#points,2 do
     assert(points[i]>=0 and points[i]<=c.screen.width and points[i+1]>=0 and points[i+1]<=c.screen.height)
   end
-  frame[#frame+1]={"polygon",o.color,table.unpack(points)}
+  if o.fill then
+    frame[#frame+1]={"polygon",o.color,table.unpack(points)}
+  else
+    assert(o.line_width>=1 and o.line_width%1==0)
+    frame[#frame+1]={"outlinePolygon",o.color,o.line_width,table.unpack(points)}
+  end
 end
 function g:text(x,y,s,o)
   assert(x>=0 and y>=0 and x<c.screen.width and y<c.screen.height)
@@ -125,7 +186,7 @@ local function checkRail(total,filled)
   assert(cells==total,"wrong round progress length")
 end
 local function checkSegments(rest)
-  -- At reader resolution both fields share the same ink, baseline and cap height.
+  -- The prefix and time share a baseline and cap height in either polarity.
   local top,bottom={},{}
   local lamps=0
   local ink=(rest or upvalue(on_draw,"stage")=="paused") and 0 or 15
@@ -136,10 +197,14 @@ local function checkSegments(rest)
       top[group]=math.min(top[group] or 480,row[3])
       bottom[group]=math.max(bottom[group] or 0,row[3]+row[5])
     end
-    if row[1]=="polygon" and row[4]>=90 and row[4]<270 then
-      local group=row[3]<260 and 1 or 2
+    if row[1]=="polygon" or row[1]=="outlinePolygon" then
+      local first=row[1]=="polygon" and 3 or 4
+      local group=row[first]<260 and 1 or 2
+      if row[1]=="outlinePolygon" then
+        assert(group==1 and row[3]==1,"only the counter has a one-pixel outline")
+      end
       assert(row[2]==ink)
-      for i=4,#row,2 do
+      for i=first+1,#row,2 do
         top[group]=math.min(top[group] or 480,row[i])
         bottom[group]=math.max(bottom[group] or 0,row[i])
       end
@@ -188,9 +253,39 @@ local function checkDigitPlate()
   local parts={}
   for _,id in ipairs(plate) do parts[id]=true end
   for ch in ("0123456789PrUPEn"):gmatch(".") do
-    for _,id in ipairs(font.glyphs[ch].paths) do assert(parts[id],"unexpected segment in "..ch) end
+    local lit={}
+    for _,id in ipairs(font.glyphs[ch].paths) do
+      assert(parts[id],"unexpected segment in "..ch)
+      lit[id]=true
+    end
+    -- Plate order is NW N NE, UL UR, ML M MR, LL LR, SW S SE.
+    local middle=lit[plate[7]]
+    assert(lit[plate[6]]==(middle or (lit[plate[4]] and lit[plate[9]])),"left joint "..ch)
+    assert(lit[plate[8]]==(middle or (lit[plate[5]] and lit[plate[10]])),"right joint "..ch)
+    if ("017U"):find(ch,1,true) then assert(not middle,"unexpected crossbar "..ch) end
   end
-  local drawDigits=upvalue(upvalue(on_draw,"board"),"solidDigits")
+  local drawDigits=upvalue(upvalue(on_draw,"board"),"drawDigits")
+  -- The fallback covers the same screen-aligned checkerboard at odd and even origins.
+  local maskCounter=upvalue(drawDigits,"maskCounter")
+  for _,x in ipairs({10,11}) do
+    local y,w,h=7,6,5
+    g:clear(15)
+    maskCounter({line=g.line},x,y,w,h,0)
+    local pixels={}
+    for i=2,#frame do
+      local tag,color,left,bottom,right,top=table.unpack(frame[i])
+      assert(tag=="line" and color==0 and left>=x and right<x+w and top>=y and bottom<y+h)
+      for px=left,right do
+        local py=bottom-(px-left)
+        pixels[(py-y)*w+(px-x)]=true
+      end
+    end
+    for py=y,y+h-1 do
+      for px=x,x+w-1 do
+        assert((pixels[(py-y)*w+(px-x)]==true)==((px+py)%2==0))
+      end
+    end
+  end
   for _,height in ipairs({60,102,170}) do
     g:clear(15)
     drawDigits(g,"88",24.3,20,340,height,0)
@@ -201,10 +296,43 @@ local function checkDigitPlate()
       for j=3,#a,2 do assert(b[j]-a[j]==dx and b[j+1]==a[j+1],"glyph drift on pixel grid") end
     end
   end
+  local time=" 08:42"
+  local timePaths=0
+  for ch in time:gmatch(".") do timePaths=timePaths+#font.glyphs[ch].paths end
+  -- Exercise the full board, portrait board and small finish display.
+  for _,size in ipairs({{730,170},{438,102},{216,56}}) do
+    for _,prefix in ipairs({"03","UP","Pr","En"}) do
+      for _,fg in ipairs({0,15}) do
+        g:clear(15-fg)
+        drawDigits(g,prefix..time,20,30,size[1],size[2],fg,#prefix)
+        local i=2
+        for ch in prefix:gmatch(".") do
+          local count=#font.glyphs[ch].paths
+          for j=i,i+count-1 do
+            assert(frame[j][1]=="polygon" and frame[j][2]==fg,"counter segment fill")
+          end
+          local mask=frame[i+count]
+          assert(mask[1]=="checker" and mask[2]==15-fg,"checker mask in background ink")
+          for j=i,i+count-1 do
+            local fill,edge=frame[j],frame[j+count+1]
+            assert(edge[1]=="outlinePolygon" and edge[2]==fg and edge[3]==1,"counter outline")
+            for k=3,#fill do assert(fill[k]==edge[k+1],"outline follows the filled segment") end
+          end
+          i=i+2*count+1
+        end
+        assert(#frame-i+1==timePaths,"one solid polygon per time segment")
+        for j=i,#frame do
+          local row=frame[j]
+          assert(row[1]=="polygon" and row[2]==fg,"solid time and colon")
+        end
+      end
+    end
+  end
   draw()
 end
-local function loadApp(saved)
-  if on_leave then on_leave(c) end
+local function loadApp(saved,abrupt)
+  if on_leave and not abrupt then on_leave(c) end
+  timer,lease=nil,0
   if saved then prefs=saved end
   dofile(source)
   on_load(c)
@@ -230,6 +358,39 @@ local function returnHome()
   back() -- timer editor returns home, a WOD card can return to its list
   if button("wod1") then back() end
   assert(button("mode1") and button("wods") and button("settings"))
+end
+local function setResultNumber(field,digits)
+  tap("result:field:"..field)
+  for d in digits:gmatch(".") do tap("result:key:"..d) end
+  tap("result:key:ok")
+end
+local function summaryText()
+  local pages={}
+  repeat
+    local lines={}
+    for _,row in ipairs(frame) do
+      if row[1]=="text" then lines[#lines+1]=row[4] end
+    end
+    pages[#pages+1]=table.concat(lines,"\n")
+    if not button("next") then break end
+    assert(#pages<40,"summary next button did not reach the last page")
+    tap("next")
+  until false
+  while button("prev") do tap("prev") end
+  return table.concat(pages,"\n")
+end
+local function contains(text,...)
+  for _,expected in ipairs({...}) do
+    assert(text:find(expected,1,true),"Missing '"..expected.."' in:\n"..text)
+  end
+end
+local function displayedDigits()
+  local polygons={}
+  for _,row in ipairs(frame) do
+    if row[1]=="polygon" or row[1]=="outlinePolygon" then polygons[#polygons+1]=table.concat(row,",") end
+  end
+  assert(#polygons>0,"summary timer digits missing")
+  return table.concat(polygons,"\n")
 end
 
 loadApp({})
@@ -362,12 +523,13 @@ for id=4,5 do
   assert(not button("saveScore"),"unfinished entry blocked the next station")
   advance(360000); check("03",60,false,"WORK"); checkRail(3,3)
   advance(300000); check("En",1020,false,"FINISH")
-  assert(visible("Points  5"))
-  tap("score1"); tap("digit5"); tap("erase"); tap("digit5")
+  contains(summaryText(),"Round 1     5","Round 2     —")
+  tap("editResult"); setResultNumber("round1","55")
   if id==4 then draw("score") end
-  tap("saveScore"); assert(visible("Points  55"))
-  tap("score2"); tap("digit5"); tap("cancelScore")
-  assert(visible("Points  55") and visible("1/3"),"cancel changed the saved score")
+  tap("result:save"); contains(summaryText(),id==4 and "55 points" or "55 reps","Round 1     55 · timer: 5")
+  tap("editResult"); tap("result:roundNext"); setResultNumber("round2","80"); tap("result:cancel")
+  local afterCancel=summaryText()
+  contains(afterCancel,"55"); assert(not afterCancel:find("80",1,true),"cancel changed the saved score")
   returnHome()
 end
 
@@ -391,15 +553,25 @@ for round=1,5 do
   end
 end
 check("En",735,false,"FINISH")
-assert(visible("00:01") and visible("00:03"))
-tap("next"); assert(visible("00:04") and visible("00:05"))
+assert(visible("00:01") and visible("00:02"))
+tap("next"); assert(visible("00:03") and visible("00:05"))
 tap("prev"); assert(visible("00:02"))
 returnHome()
 
 quick(5); tap("+stationRounds"); tap("primary"); advance(1380000); check("En",1380,false,"FINISH")
-tap("next"); tap("score4"); tap("digit5"); tap("saveScore")
-tap("prev"); assert(visible("Points  5") and visible("1/4")); returnHome()
-quick(6); tap("primary"); advance(1000); tap("count"); check("02",180,true,"REST")
+tap("editResult")
+for i=1,3 do tap("result:roundNext") end
+setResultNumber("round4","5"); tap("result:save")
+contains(summaryText(),"5 points","Rounds scored  1/4","Round 4     5 · timer: —"); returnHome()
+quick(6); tap("primary"); advance(1234); tap("count"); check("02",180,true,"REST")
+-- Each new split starts its own second at the tap, including the rest countdown.
+assert(timer.due==ms+1000,"rest tick must use the split clock")
+advance(179000); check("02",1,true,"REST")
+assert(timer.due==ms+1000,"switch to work when the full rest expires")
+advance(1000); check("02",0,false,"WORK")
+advance(375); tap("primary"); advance(2000); tap("primary")
+assert(timer.due==ms+625,"resume on the next second of this split")
+advance(625); check("02",1,false,"WORK")
 back(); tap("secondary"); returnHome()
 
 -- Match the approved AMRAP frame through the same taps and clock as the reader.
@@ -425,9 +597,10 @@ loadApp(); tap("wods"); tap("runWod4"); check("01",60,false,"WORK")
 assert(visible("Fight Gone Bad"))
 loadApp(); assert(visible("Fight Gone Bad")); tap("primary"); check("01",60,false,"WORK")
 loadApp(); tap("mode3"); tap("editHome"); tap("fieldevery")
-tap("value4"); tap("value7"); assert(not button("applyValue")); key("ok")
+tap("value4"); assert(not button("applyValue")); key("ok")
 assert(button("eraseValue"),"invalid interval must keep the editor open")
-tap("eraseValue"); tap("value5"); tap("applyValue"); assert(visible("00:45"))
+tap("eraseValue"); assert(not button("applyValue"))
+tap("value4"); tap("value5"); tap("applyValue"); assert(visible("00:45"))
 tap("fieldevery"); tap("value3"); tap("value0"); back(); assert(visible("00:45"))
 tap("primary"); check("01",45,false,"WORK")
 loadApp(); tap("settings"); tap("fieldprep"); tap("value0"); tap("applyValue"); back()
@@ -462,7 +635,10 @@ for id,name in ipairs(names) do
   wod(id); assert(visible(name) and not timer)
   back(); assert(button("runWod"..id)); tap("runWod"..id); assert(visible(name) and timer)
   if id>=7 then
-    if name=="Mary" then
+    if name=="Helen" then
+      check("01",0,false,"WORK"); checkRail(3,1)
+      advance(1000); tap("count"); check("02",1,false,"WORK")
+    elseif name=="Mary" then
       check("00",1200,false,"WORK"); tap("count"); check("01",1200,false,"WORK")
     else
       check("UP",0,false,"WORK"); advance(1000); check("UP",1,false,"WORK")
@@ -495,6 +671,9 @@ tap("primary"); tap("secondary"); checkRail(0,0)
 for orientation=1,2 do
   for language=1,2 do
     loadApp({["settings.txt"]="language="..language.."\norientation="..orientation})
+    tap("history")
+    assert(visible(language==1 and "История пока пуста" or "No workouts yet") and not button("entry1"))
+    back()
     for mode=1,6 do
       tap("mode"..mode)
       if button("editHome") then tap("editHome"); back() end
@@ -628,6 +807,64 @@ tap("+minutes"); tap("savePreset")
 tap("preset1"); tap("primary"); check("00",900,false,"WORK")
 loadApp(); tap("preset2"); tap("primary"); check("00",960,false,"WORK")
 
+-- Exact values survive editing, saving a preset, and loading the app again.
+loadApp({["settings.txt"]="mode=3\nprep=0\nlanguage=2"})
+tap("preset2"); tap("editHome"); tap("fieldevery")
+assert(visible("15–180 s") and visible("buttons ±15"))
+tap("value2"); tap("value3"); tap("applyValue"); tap("savePreset")
+assert(prefs["settings.txt"]:match("every=23\n") or prefs["settings.txt"]:match("every=23$"))
+loadApp(); tap("preset1"); tap("preset2"); tap("editHome")
+assert(visible("00:23"))
+tap("-every"); assert(visible("00:15")); tap("-every"); assert(visible("00:15")); back()
+tap("editHome"); tap("+every"); assert(visible("00:30"))
+tap("+every"); assert(visible("00:45")); tap("-every"); assert(visible("00:30")); back()
+tap("primary"); check("01",23,false,"WORK"); advance(23000); check("02",23,false,"WORK")
+
+-- A cap-only saved slot gains the default round goal. Editing the slot preserves both fields.
+loadApp({["settings.txt"]="mode=2\nprep=5\nlanguage=2",["presets.txt"]="4=15"})
+tap("preset1"); tap("editHome"); assert(visible("15 min") and visible("No goal"))
+tap("fieldtimeRounds"); tap("value5"); tap("applyValue"); tap("savePreset")
+loadApp(); tap("preset1"); tap("primary"); check("Pr",5,false,"GET READY"); checkRail(5,0)
+advance(5000); check("01",0,false,"WORK"); checkRail(5,1)
+assert(visible("Current round 1 of 5") and not button("undo"))
+advance(100000); key("down"); check("02",100,false,"WORK")
+advance(20000); tap("lapKey"); tap("primary"); advance(50000)
+tap("undo"); check("02",120,false,"WORK"); checkRail(5,2)
+assert(visible("Current round 2 of 5")); tap("primary")
+advance(100000); tap("count"); advance(200000); key("down"); advance(200000); tap("count")
+checkRail(5,5); check("05",620,false,"WORK"); assert(visible("Current round 5 of 5"))
+advance(202000); tap("lapKey"); check("En",822,false,"FINISH")
+local function checkSplits(expected)
+  local splits=upvalue(upvalue(on_draw,"face"),"splits")
+  assert(#splits==#expected)
+  for i,t in ipairs(expected) do assert(splits[i]==t,"incorrect split "..i) end
+end
+checkSplits({100000,120000,200000,200000,202000})
+assert(not button("count") and not button("undo"))
+tap("primary"); advance(5000)
+for i=1,4 do advance(150000); tap("count") end
+advance(300000); check("En",900,false,"TIME CAP"); checkSplits({150000,150000,150000,150000})
+local capDigits=displayedDigits()
+tap("editResult"); setResultNumber("rounds","3"); setResultNumber("extra","8"); tap("result:save")
+local capped=summaryText()
+contains(capped,"TIME CAP","3 rounds + 8 reps","Marks: 4","Recorded rounds: 3","Interval 4","02:30")
+assert(displayedDigits()==capDigits)
+loadApp(); tap("history"); tap("entry2")
+contains(summaryText(),"TIME CAP","3 rounds + 8 reps","Marks: 4","Recorded rounds: 3","02:30")
+assert(displayedDigits()==capDigits)
+
+-- Removing a mark in AMRAP restores the beginning of that round for the next split.
+loadApp({["settings.txt"]="mode=1\nprep=0"})
+tap("primary"); advance(12000); tap("count"); advance(16000); tap("lapKey")
+tap("undo"); advance(3000); key("down"); checkSplits({12000,19000})
+for i=3,99 do tap("count") end
+check("99",689,false,"WORK")
+local lastMark=prefs["history-000001.json"]
+tap("count")
+assert(prefs["history-000001.json"]==lastMark,"the hundredth tap must not rewrite workout history")
+tap("undo"); check("98",689,false,"WORK")
+tap("lapKey"); check("99",689,false,"WORK")
+
 -- Every mode can replace a factory button and start from the saved value after restart.
 for m,field in ipairs({"minutes","cap","every","tabWork","stationSecs","splitRest"}) do
   loadApp({["settings.txt"]="mode="..m.."\nprep=0"})
@@ -637,4 +874,187 @@ for m,field in ipairs({"minutes","cap","every","tabWork","stationSecs","splitRes
   tap("preset1"); loadApp(); tap("preset3"); tap("editHome"); assert(visible("Preset 3"))
   tap("primary"); assert(timer)
 end
-print("PASS: six timers, twelve WODs, native titles, preset storage, controls, languages and orientations.")
+
+-- Canceling during preparation leaves no workout on disk. A spontaneous exit
+-- during preparation has the same effect even when the host never calls on_leave.
+loadApp({["settings.txt"]="mode=1\nprep=10"})
+tap("primary"); advance(3000); key("up"); tap("secondary")
+loadApp(); tap("history"); assert(visible("No workouts yet")); back()
+tap("primary"); advance(4000); loadApp(nil,true)
+tap("history"); assert(visible("No workouts yet")); back()
+
+-- AMRAP statistics refer only to completed, measured intervals. The second
+-- mark is undone before the pause, so both operations affect the expected pace.
+loadApp({["settings.txt"]="mode=1\nminutes=5\nprep=5"})
+tap("primary"); advance(5000); advance(70000); tap("count")
+advance(20000); tap("lapKey"); tap("undo"); tap("primary"); advance(31000); tap("primary")
+advance(55000); key("down"); advance(80000); tap("lapKey"); advance(75000)
+check("En",300,false,"FINISH")
+local function checkAmrapSummary()
+  local view=summaryText()
+  contains(view,"2026/12/01","Rounds: 3","01:15 / 01:10","Round 1     01:10","Round 2     01:15",
+    "Round 3     01:20","Unfinished round  01:15")
+  assert(not view:find("Round 4",1,true))
+end
+checkAmrapSummary()
+loadApp(); tap("history"); tap("entry1"); checkAmrapSummary()
+assert(visible("Record result"))
+tap("editResult"); setResultNumber("rounds","0"); setResultNumber("extra","4")
+tap("result:save")
+contains(summaryText(),"0 rounds + 4 reps","Marks: 3","Recorded rounds: 0","Interval 3     01:20")
+back(); assert(button("entry1") and not button("entry2")); back()
+
+-- No marks is a valid result. Stopping a session and losing power during one
+-- retain different statuses, even across a second launch.
+do
+  loadApp({["settings.txt"]="mode=1\nminutes=1\nprep=0\norientation=2"})
+  tap("primary")
+  local function counterCell()
+    for _,row in ipairs(frame) do if row[1]=="checker" then return row end end
+    error("missing segmented counter")
+  end
+  local live=counterCell()
+  advance(60000)
+  local finish=counterCell()
+  assert(finish[3]==live[3] and finish[5]==live[5] and finish[6]==live[6],
+    "portrait En must use the live dial's segment size and left margin")
+  assert(finish[4]>=74+c.fonts.large.line_height,"finish dial overlaps status")
+  local finishedDigits=displayedDigits()
+  tap("editResult"); back(); assert(displayedDigits()==finishedDigits)
+  loadApp(); tap("history"); tap("entry1"); assert(displayedDigits()==finishedDigits)
+end
+loadApp({["settings.txt"]="mode=1\nminutes=1\nprep=0"})
+tap("primary"); advance(60000); contains(summaryText(),"Rounds: 0")
+tap("primary"); advance(13000); tap("primary"); tap("secondary")
+contains(summaryText(),"Stopped","00:13")
+tap("primary"); advance(10000); tap("count"); advance(10000); loadApp(nil,true)
+tap("history"); assert(button("entry1") and button("entry2") and button("entry3"))
+assert(button("entry3").y<button("entry2").y and button("entry2").y<button("entry1").y)
+tap("entry3"); contains(summaryText(),"Interrupted","Rounds: 1","00:10"); back()
+tap("entry2"); contains(summaryText(),"Stopped","00:13"); back()
+loadApp(); tap("history"); assert(button("entry3") and not button("entry4")); back()
+-- A graceful exit records the last elapsed time at the moment of leaving.
+tap("primary"); advance(18000); loadApp(); tap("history"); tap("entry4")
+contains(summaryText(),"Interrupted","00:18"); back(); back()
+-- All entries are reachable after the first page fills. A repeat creates a
+-- distinct workout even when its date and settings match the previous one.
+for i=5,14 do
+  tap("primary"); advance(60000)
+  if i<14 then returnHome() end
+end
+loadApp(); tap("history"); assert(button("entry14") and button("next") and not button("prev"))
+while not button("entry1") do tap("next") end
+assert(not button("next")); tap("entry1"); contains(summaryText(),"Rounds: 0")
+tap("editResult"); setResultNumber("rounds","3"); tap("result:save")
+back(); while button("prev") do tap("prev") end; assert(button("entry14"))
+
+-- Back from pause stops a free For Time; its usual in-workout Finish keeps
+-- a separate completion status for the same elapsed time.
+loadApp({["settings.txt"]="mode=2\nprep=0"})
+tap("primary"); advance(17000); back(); back()
+loadApp(); tap("history"); tap("entry1"); contains(summaryText(),"Stopped","00:17"); back(); back()
+tap("primary"); advance(17000); key("down"); contains(summaryText(),"Finish","00:17")
+
+-- The same WOD-specific form opens from the finish and from history. Changing
+-- the athlete's score never changes the seven original timer marks.
+loadApp({["settings.txt"]="language=2\nprep=0"})
+wod(1); tap("primary")
+for i=1,7 do advance(70000); tap("count") end
+advance(710000); check("En",1200,false,"FINISH")
+tap("editResult"); setResultNumber("rounds","8")
+tap("result:movement"); tap("result:move:2"); setResultNumber("movementReps","7")
+assert(visible("8 rounds + 12 reps")); tap("result:save")
+local function checkCindy()
+  local view=summaryText()
+  contains(view,"Cindy","8 rounds + 12 reps","Marks: 7","Recorded rounds: 8","01:10","Interval 7")
+  assert(not view:find("Interval 8",1,true))
+end
+checkCindy(); loadApp(); tap("history"); tap("entry1"); checkCindy()
+tap("editResult"); assert(visible("8 rounds + 12 reps"))
+setResultNumber("rounds","0"); tap("result:cancel"); checkCindy()
+tap("editResult"); tap("result:movement"); tap("result:move:2"); setResultNumber("movementReps","0")
+assert(visible("8 rounds + 5 reps")); tap("result:save")
+loadApp(); tap("history"); tap("entry1"); contains(summaryText(),"8 rounds + 5 reps","Marks: 7","Interval 7")
+
+-- A free EMOM can be scored by weight. A saved zero, a fractional value and
+-- a blank field remain distinct when the history form is reopened.
+loadApp({["settings.txt"]="mode=3\nprep=0\nemomRounds=1\nevery=15"})
+tap("primary"); advance(15000); loadApp(); tap("history"); tap("entry1"); tap("editResult")
+tap("result:kind:kg"); setResultNumber("amount","0"); tap("result:save")
+assert(visible("0 kg"))
+tap("editResult"); setResultNumber("amount","82.5"); assert(visible("82.5 kg")); tap("result:save")
+loadApp(); tap("history"); tap("entry1"); assert(visible("82.5 kg"))
+tap("editResult"); tap("result:field:amount"); tap("result:key:clear"); tap("result:key:ok")
+tap("result:save"); loadApp(); tap("history"); tap("entry1"); tap("editResult")
+assert(visible("Weight (kg)   —") and not visible("0 kg"))
+
+-- A failed write must leave the saved result intact, keep the draft, and retry once.
+loadApp({["settings.txt"]="mode=1\nminutes=1\nprep=0"})
+tap("primary"); advance(60000); tap("editResult"); setResultNumber("rounds","2"); tap("result:save")
+tap("editResult"); setResultNumber("rounds","4")
+local writeHistory=c.storage.write
+c.storage.write=function() return nil,"io_error" end
+tap("result:save"); assert(button("retrySave") and visible("Save failed"))
+c.storage.write=writeHistory
+tap("retrySave"); contains(summaryText(),"4 rounds")
+loadApp(); tap("history"); assert(button("entry1") and not button("entry2"))
+tap("entry1"); contains(summaryText(),"4 rounds")
+
+-- A canceled result edit must leave a failed finish checkpoint available for retry.
+loadApp({["settings.txt"]="mode=1\nminutes=1\nprep=0"})
+tap("primary")
+c.storage.write=function() return nil,"limit_exceeded" end
+advance(60000)
+assert(button("retrySave"))
+tap("editResult")
+tap("result:cancel")
+assert(button("retrySave"),"Cancel hid a pending finish checkpoint")
+c.storage.write=writeHistory
+tap("retrySave")
+loadApp(nil,true); tap("history")
+assert(button("entry1") and not button("entry2"))
+tap("entry1"); contains(summaryText(),"Finish","Rounds: 0")
+
+-- A full private directory still permits editing old workouts. Reading one
+-- page uses one group even with all 510 history files present.
+do
+  local History=require("history")
+  local previousPrefs=prefs
+  prefs={["settings.txt"]="",["presets.txt"]=""}
+  local record={mode=1,status="FINISH",ms=60000,date="",wod=0,target=0,rounds=0,splits={},scores={}}
+  local reads,lists=0,0
+  for group=1,510 do
+    local rows={}
+    for slot=1,12 do
+      rows[slot]=jsonCopy(record)
+      rows[slot].id=(group-1)*12+slot
+    end
+    prefs[string.format("history-%06d.json",group)]=c.json:encode(rows)
+  end
+  local storage={}
+  function storage:list()
+    lists=lists+1
+    return c.storage:list()
+  end
+  function storage:read(k)
+    reads=reads+1
+    return c.storage:read(k)
+  end
+  function storage:write(k,v)
+    if not prefs[k] then return nil,"limit_exceeded" end
+    return c.storage:write(k,v)
+  end
+  local store=History.open({storage=storage,json=c.json})
+  assert(store:count()==6120)
+  for id=6120,6117,-1 do assert(store:get(id).id==id) end
+  assert(lists==1 and reads==1)
+  assert(not store:save(record) and not record.id and store:count()==6120)
+  local first=store:get(1)
+  first.result={kind="rounds",rounds=0}
+  assert(store:save(first))
+  store=History.open({storage=storage,json=c.json})
+  assert(store:count()==6120 and store:get(6120).id==6120 and store:get(1).result.rounds==0)
+  prefs=previousPrefs
+end
+
+print("PASS: timers, WODs, presets, history, pace statistics, result editing, languages and orientations.")

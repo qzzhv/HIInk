@@ -12,7 +12,7 @@ For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.18** or 
 
 ![A landscape Tabata session changes from a light work screen to a dark rest screen. A second cell fills when round two begins.](docs/design/tabata.gif)
 
-In Tabata, the round is on the left and the time until the next phase is on the right. The whole screen goes dark for rest. One cell at the top fills as each round starts.
+This recording from an earlier version shows the Tabata round on the left and the time until the next phase on the right. The whole screen goes dark for rest. In 1.9.1 the round number and mode codes on the left have a checkerboard fill and a thin outline. Minutes and seconds on the right use solid digits.
 
 HIInk defers full screen refreshes during work. On long intervals, the reader may still flash briefly to clear ghosting. If **WORK** is still highlighted after the flash, keep going.
 
@@ -30,6 +30,7 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 - **Choose another timer.** Tap its name and then **Start**. Pick a preset or enter a value. In Tabata, **Adjust** lets you change work time, rest time and the number of rounds.
 - **Edit a quick preset.** Select one of the three buttons to the left of **Custom**, tap **Adjust**, change the timer and tap **Save**. The button shows the new settings. In Tabata, **6×40/20** means six rounds of 40 seconds of work and 20 seconds of rest. **Back** discards edits. To use the changes for one workout, tap **Start** directly from the editor.
 - **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
+- **Set an exact interval.** Enter 23 seconds for EMOM and the timer and saved preset will use exactly 23 seconds. From that value, the **−** button selects 15 seconds and **+** selects 30.
 
 ![Editing the second Tabata preset and the home screen after saving. The second button now selects six rounds of 40 seconds of work and 20 seconds of rest.](docs/design/presets-en.png)
 
@@ -45,13 +46,19 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 | Timer | How it works |
 | --- | --- |
 | AMRAP | Complete as many rounds as possible before the countdown ends. Tap to log each one. |
-| For Time | Race the clock and tap **Finish** after your last rep. Set a time cap if you want one. |
+| For Time | Track total elapsed time. Set a goal of 1–30 rounds and tap the clock face after each one. The final tap finishes the workout. With the goal set to 0, tap **Finish** yourself. A time cap is optional in either case. |
 | EMOM | Start a new interval on a schedule. Choose the interval length and number of rounds. |
 | Tabata | Alternate work and rest. The default is eight rounds of 20 seconds on and 10 seconds off. |
 | Stations | Move between stations on the clock, rest between rounds and record each round’s score. |
 | Each Round for Time | Time each round separately, take a timed rest and review the splits at the finish. |
 
 **12 benchmark WODs (workouts of the day).** Choose from Cindy, Fran, Chelsea, Fight Gone Bad, Hope, Barbara, Helen, Grace, Isabel, Annie, Angie and Mary. Tap a name to see the movements or tap **Start** beside it to begin immediately. [Workout reference](https://www.crossfit.com/faq)
+
+## History and results
+
+Open **History** on the home screen and choose a workout to see the same summary you saw at the finish. In AMRAP, compare each round with your average and fastest round. In Stations, check each round’s points and the total. History stays on the reader. If the reader loses power, the interrupted workout keeps its last saved marks.
+
+Tap **Record result** in the summary at the finish or in History. A benchmark workout opens its own scoring fields. For a free timer, choose what to record. For example, after eight full rounds of Cindy and seven push-ups in the ninth, HIInk counts the five preceding pull-ups and shows **8 rounds + 12 reps**. To make a correction, tap **Edit result**. Your original splits stay in the summary.
 
 <details>
 <summary>Development and builds</summary>
