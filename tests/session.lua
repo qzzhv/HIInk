@@ -1427,6 +1427,25 @@ do
   assert(visible("Вернуть прежнюю заставку"))
   tap("lockscreen"); assert(not assigned and requests==2)
   assert(require("history").open(c):get(1).localDay=="2026-12-01")
+  -- The desk can launch an older published card after the app's preference changed.
+  local realNow=c.clock.now
+  c.clock.now=function(self)
+    local old=realNow(self); old.month,old.day=11,16; return old
+  end
+  c.state={}
+  loadApp({["settings.txt"]="language=2\nmode=1\nminutes=1\nprep=0"})
+  tap("primary"); advance(60000)
+  c.clock.now=realNow
+  loadApp(); tap("history"); tap("days30")
+  local monthCard=c.widget.snapshot.open
+  assert(visible("History · 1"))
+  tap("days7"); local weekCard=c.widget.snapshot.open
+  assert(visible("History · 0"))
+  c.launch={source="widget",open=monthCard}; loadApp()
+  assert(visible("History · 1") and button("entry1"))
+  c.launch={source="widget",open=weekCard}; loadApp()
+  assert(visible("History · 0") and not button("entry1"))
+  c.launch=nil
   c.widget,c.lockscreen,c.state=nil,nil,nil
 end
 print("PASS: timers, WODs, presets, history, pace statistics, result editing, languages and orientations.")

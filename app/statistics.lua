@@ -41,12 +41,18 @@ function Stats.periodLabel(days,en)
 end
 
 -- A bucket has seven mode counts and the first matching history id.
+-- Firmware may decode numeric JSON property names as Lua numbers.
+local function dayKey(day) return "d"..day end
+local function storedDay(key)
+  return tonumber(key) or tonumber(tostring(key):match("^d(%d+)$"))
+end
+
 function Stats.totals(data,today,period)
   local modes={0,0,0,0,0,0,0}
   local count,first=0,nil
   for key,bucket in pairs(data.days or {}) do
-    local day=tonumber(key)
-    if today and day>today-period and day<=today then
+    local day=storedDay(key)
+    if today and day and day>today-period and day<=today then
       for mode=1,#modes do
         modes[mode]=modes[mode]+bucket[mode]
         count=count+bucket[mode]
@@ -66,7 +72,7 @@ function Stats.snapshot(data,now)
     local midnight=now.epoch_sec-(now.hour*3600+now.minute*60+now.second)
     local changes={}
     for offset=1,period do
-      local bucket=data.days[tostring(today-period+offset)]
+      local bucket=data.days[dayKey(today-period+offset)]
       if bucket then
         for mode=1,7 do count=count-bucket[mode] end
         changes[#changes+1]={at=midnight+offset*DAY,text=tostring(count)}
@@ -80,7 +86,11 @@ end
 
 function Stats.open(ctx,history)
   local state=ctx.state or {}
-  local data=state.statistics or {days={},through=0}
+  local data=state.statistics or {}
+  if data.schema~=2 then
+    -- Replay history once: old caches could already have dropped a mode on save.
+    data.schema,data.days,data.through=2,{},0
+  end
   state.statistics=data
   return setmetatable({ctx=ctx,history=history,data=data},Stats)
 end
@@ -116,7 +126,7 @@ function Stats:update(period,language,ready)
     end
     data.today=today
     for key in pairs(data.days) do
-      if tonumber(key)<=today-30 then data.days[key]=nil end
+      if storedDay(key)<=today-30 then data.days[key]=nil end
     end
     -- Migrate old histories in small batches to stay within the callback budget.
     local limit=math.min(total,data.through+12)
@@ -128,7 +138,7 @@ function Stats:update(period,language,ready)
       if id==total and record.status=="INTERRUPTED" then break end
       local day=Stats.recordDay(record,now.date_order)
       if Stats.finished(record) and day and day>today-30 and day<=today then
-        local key=tostring(day)
+        local key=dayKey(day)
         local bucket=data.days[key] or {0,0,0,0,0,0,0,id}
         data.days[key]=bucket
         bucket[record.mode]=bucket[record.mode]+1

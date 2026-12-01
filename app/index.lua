@@ -1456,7 +1456,8 @@ function on_load(c)
   end
   local launch=c.launch
   if launch and launch.source=="widget" and launch.open and launch.open.page=="history" then
-    page,historyFilter="history",cfg.days
+    local period=launch.open.period
+    page,historyFilter="history",(period==7 or period==30) and period or cfg.days
     refreshPeriod(c)
   else statistics:update(cfg.days,cfg.language) end
   applyOrientation(c); update(c)

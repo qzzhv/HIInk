@@ -68,6 +68,22 @@ rows[8].result={weight=5}
 check(7,true,4,3)
 Stats.open(c,h):update(7,2)
 assert(c.widget.snapshot.count.text=="4")
+-- Older state files can have lost a completed session while keeping the last
+-- history id. The app must repair the cache once, before publishing it again.
+do
+  local day=Stats.today(now)
+  local seeded,history,flush=harness(rows)
+  seeded.state.statistics={period=30,language=2,through=#rows,today=day,
+    days={[day]={0,1,0,0,0,0,0,5}}}
+  local migrated=Stats.open(seeded,history)
+  migrated:update(30,2); flush()
+  local count,byMode=Stats.totals(migrated.data,day,30)
+  assert(count==6 and byMode[7]==1 and seeded.widget.snapshot.count.text=="6")
+  for key in pairs(migrated.data.days) do assert(type(key)=="string" and not tonumber(key)) end
+  history.get=function() error("a current cache should not reread completed history") end
+  Stats.open(seeded,history):update(30,2)
+  assert(seeded.widget.snapshot.count.text=="6")
+end
 -- The lock-screen refreshes independently after the next local midnight.
 local texts={}
 local g={size=function() return 480,800 end,clear=function() end,rect=function() end,
