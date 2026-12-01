@@ -12,9 +12,8 @@ local Result=require("workout_result")
 local Blocks=require("workout_blocks").new()
 local compound
 local Repeat=require("workout_repeat")
-local repeatSource,comparisonRecord
+local repeatSource,comparisonRecord,repeatParent
 local modeFields = {
-  [0]={"restSeconds"},
   {"minutes"}, {"cap","timeRounds"}, {"emomRounds","every"}, {"tabWork","tabRest","tabRounds"},
   {"stationRounds","stations","stationSecs","stationRest"}, {"splitRounds","splitRest"}
 }
@@ -26,13 +25,13 @@ local wodsPerPage=6
 local wodPages=math.ceil(#wods/wodsPerPage)
 local wodPage=1
 local fields = {
-  restSeconds={1,3600,15,90},
+  blockSeconds={1,86400,1,60},
   homeWod={0,#wods,1,0}, orientation={1,2,1,1}, days={7,30,23,7}, filtered={0,1,1,0},
-  mode={1,6,1,1}, language={1,2,1,2}, prep={0,30,5,10}, minutes={1,90,1,12},
-  cap={0,90,1,0}, timeRounds={0,30,1,0}, every={15,180,15,60}, emomRounds={1,30,1,10},
-  tabRounds={1,30,1,8}, tabWork={1,300,1,20}, tabRest={0,300,1,10},
-  stations={1,9,1,5}, stationSecs={15,180,15,60}, stationRounds={1,9,1,3},
-  stationRest={0,300,15,60}, splitRounds={1,15,1,5}, splitRest={0,300,15,180}
+  mode={1,6,1,1}, language={1,2,1,2}, prep={0,300,5,10}, minutes={1,1440,1,12},
+  cap={0,1440,1,0}, timeRounds={0,99,1,0}, every={1,3600,15,60}, emomRounds={1,99,1,10},
+  tabRounds={1,99,1,8}, tabWork={1,3600,1,20}, tabRest={0,3600,1,10},
+  stations={1,32,1,5}, stationSecs={1,3600,15,60}, stationRounds={1,99,1,3},
+  stationRest={0,3600,15,60}, splitRounds={1,99,1,5}, splitRest={0,3600,15,180}
 }
 -- 0 selects Custom. Older settings have no slot identity.
 for mode=1,6 do fields["preset"..mode]={0,presetStore.perMode,1} end
@@ -93,10 +92,11 @@ local function blockResult(ms,status)
 end
 local function sync(now)
   local ms=elapsed(now)
+  if stage=="running" then bank,anchor=ms,now end
   while true do
     local limit=duration()
-    if stage=="running" and limit and ms>=limit*1000 then
-      bank,stage,result=limit*1000,"finished",plan.mode==2 and "TIME CAP" or "FINISH"
+    if stage=="running" and limit and ms>=limit*1000.0 then
+      bank,stage,result=limit*1000.0,"finished",plan.mode==2 and "TIME CAP" or "FINISH"
       scoreRound=nil
     end
     if stage~="finished" then break end
@@ -121,9 +121,9 @@ local function face(ms)
   if stage=="finished" then return "En",floor(ms/1000),false,result end
   if ms<0 then return "Pr",ceil(-ms/1000),false,"GET READY" end
   local sec=floor(ms/1000)
-  if Blocks.isManual(plan.mode) then
-    local rest=plan.mode==Blocks.manualRest
-    return string.format("%02d",compound.index),sec,rest,rest and "REST" or "WORK"
+  if Blocks.isInterval(plan.mode) then
+    local rest=plan.mode==Blocks.rest
+    return string.format("%02d",compound.index),plan.blockSeconds and plan.blockSeconds-sec or sec,rest,rest and "REST" or "WORK"
   end
   if plan.mode==0 then return string.format("%02d",compound.index),duration()-sec,true,"REST" end
   if plan.mode==1 then return string.format("%02d",#splits),duration()-sec,false,"WORK" end
@@ -265,15 +265,15 @@ local modes = {
   {"Табата", "Tabata"}, {"Станции", "Stations"}, {"Раунды на время", "Each round for time"}
 }
 local function modeName(n)
-  if n==0 or n==Blocks.manualRest then return tr("Отдых","Rest") end
-  if n==Blocks.manualWork then return tr("Работа","Work") end
+  if n==0 or n==Blocks.rest then return tr("Отдых","Rest") end
+  if n==Blocks.work then return tr("Работа","Work") end
   if n==7 then return tr("Блоки","Blocks") end
   return tr(modes[n][1], modes[n][2])
 end
 
 
 local fieldLabels = {
-  restSeconds={"Длительность отдыха","Rest duration"},
+  blockSeconds={"Длительность блока","Block duration"},
   minutes={"Длительность","Duration"}, cap={"Лимит времени","Time cap"}, timeRounds={"Круги","Rounds"},
   emomRounds={"Раунды","Rounds"}, every={"Интервал","Interval"},
   tabWork={"Работа","Work"}, tabRest={"Отдых","Rest"}, tabRounds={"Раунды","Rounds"}, stations={"Станции","Stations"},
@@ -286,7 +286,7 @@ local function fieldValue(key)
   if key == "cap" and n == 0 then return tr("Без лимита","No cap") end
   if key == "timeRounds" and n == 0 then return tr("Без цели","No goal") end
   if key == "minutes" or key == "cap" then return n..tr(" мин"," min") end
-  if key == "prep" or key == "tabWork" or key == "tabRest" or key=="restSeconds" then return n..tr(" с"," s") end
+  if key == "prep" or key == "tabWork" or key == "tabRest" then return n..tr(" с"," s") end
   if key == "every" or key == "stationSecs" or key == "stationRest" or key == "splitRest" then
     return mmss(n)
   end
@@ -526,7 +526,7 @@ local function drawNumber(c,g,w,h)
   local unit=""
   if editField=="cap" or editField=="minutes" then unit=tr(" мин"," min")
   elseif editField=="prep" or editField=="every" or editField=="stationSecs" or
-    editField=="stationRest" or editField=="splitRest" or editField=="tabWork" or editField=="tabRest" or editField=="restSeconds" then unit=tr(" с"," s") end
+    editField=="stationRest" or editField=="splitRest" or editField=="tabWork" or editField=="tabRest" or editField=="blockSeconds" then unit=tr(" с"," s") end
   local m,gap=18,8
   local y=86
   local kw=w>h and floor(w*.45) or w-2*m
@@ -554,9 +554,9 @@ local function drawNumber(c,g,w,h)
 end
 
 local blockUi={tr=tr,fields=fields,modeFields=modeFields,modeName=modeName,mmss=mmss,rect=rect,
-  hit=hit,button=button,fitLabel=fitLabel,start=startButton,field=menuField,preset=presetValue}
+  hit=hit,button=button,fitLabel=fitLabel,start=startButton,field=menuField,preset=presetValue,presetLabel=presetLabel}
 local function openBlockProgram(program)
-  Blocks:open(program)
+  Blocks:open(program,repeatSource~=nil)
   page,editor,wodIndex="blocks",nil,nil
 end
 local function drawMenu(c,g,w,h)
@@ -622,6 +622,7 @@ local function drawMenu(c,g,w,h)
     if wodIndex then about=about.." · "..modeName(repeatSource.mode) end
     local format=Result.formatName(repeatSource,wods[wodIndex],tr)
     if format then about=about.." · "..format end
+    if not repeatSource.setup then about=tr("Проверьте параметры старой записи","Review settings for this older entry") end
     fitLabel(c,g,m,top,about,"medium",15,nil,w-2*m)
     local first,footer=top+44,h-74
     local step=math.min(74,floor((footer-first-4)/(#keys+1)))
@@ -745,6 +746,11 @@ local function drawScore(c,g,w,h,seconds,phase,fg)
 end
 
 local function progressCells(g,w,margin,total,current,fg)
+  local slots=math.min(total,floor(w*.44/6))
+  if slots<total then
+    current=current>0 and math.max(1,floor(slots*current/total)) or 0
+    total=slots
+  end
   local gap=total>15 and 2 or 4
   local cell=math.min(23,floor((w*.44-(total-1)*gap)/total))
   local left=w-margin-(total*cell+(total-1)*gap)
@@ -756,14 +762,37 @@ local function progressCells(g,w,margin,total,current,fg)
 end
 
 local resultUi={tr=tr,button=button,fitLabel=fitLabel,lineHeight=lineHeight,mmss=mmss}
-local entries,historyPages={},1
+local entries,historyPages,repeatable={},1,{}
 local function recordName(record)
   local wod=wods[record.wod]
   return wod and wod.name or modeName(record.mode)
 end
 
+local function restoreSettings(record)
+  if record.mode==7 then
+    local prep=type(record.setup)=="table" and record.setup.prep
+    if type(prep)=="number" and prep%1==0 and prep>=fields.prep[1] and prep<=fields.prep[2]
+      and Blocks.valid(record.program,modeFields,fields) then return record.program end
+    return
+  end
+  if not record.setup and modeFields[record.mode] then
+    -- Older entries have no parameter snapshot. Offer an editable starting point.
+    local wod=wods[record.wod]
+    if record.wod and record.wod~=0 and (not wod or wod.mode~=record.mode) then return end
+    local values={prep=cfg.prep}
+    for _,key in ipairs(modeFields[record.mode]) do values[key]=(wod and wod.overrides[key]) or cfg[key] end
+    local key=roundFields[record.mode]
+    if key and record.target and record.target>=fields[key][1] and record.target<=fields[key][2] then
+      values[key]=record.target
+    end
+    return values,wod and record.wod
+  end
+  return Repeat.restore(record,wods,modeFields,fields)
+end
+
 local function loadHistory(pageNumber)
   statistics.listToken=nil
+  repeatable={}
   loadingHistory=false
   if historyFilter then
     loadingHistory,historyError=true,false
@@ -772,7 +801,10 @@ local function loadHistory(pageNumber)
     statistics:page(period,pageNumber,function(rows,current,pages,total)
       if page~="history" or historyFilter~=period then return end
       historyError,loadingHistory=not rows,false
-      if rows then entries,historyPage,historyPages,filteredTotal=rows,current,pages,total end
+      if rows then
+        entries,historyPage,historyPages,filteredTotal=rows,current,pages,total
+        for _,record in ipairs(rows) do repeatable[record.id]=restoreSettings(record)~=nil end
+      end
       statistics.ctx:invalidate()
     end)
     return
@@ -788,6 +820,7 @@ local function loadHistory(pageNumber)
     local record=history:get(i)
     if not record then historyError=true; return end
     entries[#entries+1]=record
+    repeatable[record.id]=restoreSettings(record)~=nil
   end
 end
 
@@ -809,6 +842,14 @@ local function refreshPeriod(c)
   end)
 end
 
+local function reviewRepeat(record,parent)
+  local values,selectedWod=restoreSettings(record)
+  if not values then return end
+  repeatParent,repeatSource,pastRecord=parent,record,nil
+  if record.mode==7 then openBlockProgram(values)
+  else editor,wodIndex,page=values,selectedWod,"repeatSetup" end
+end
+
 local function drawHistory(c,g,w,h)
   local title=tr("История","History")
   if historyFilter and not loadingHistory and not historyError then title=title.." · "..(filteredTotal or 0) end
@@ -816,10 +857,10 @@ local function drawHistory(c,g,w,h)
   button(c,g,w-134,11,116,48,tr("Назад","Back"),"back",15)
   rect(g,18,70,w-36,2,15)
   local third=floor((w-52)/3)
-  button(c,g,18,80,third,46,tr("Все","All"),"allHistory",15,not historyFilter)
   for i,days in ipairs({7,30}) do
-    button(c,g,18+i*(third+8),80,third,46,Stats.periodLabel(days,cfg.language==2),"days"..days,15,historyFilter==days)
+    button(c,g,18+(i-1)*(third+8),80,third,46,Stats.periodLabel(days,cfg.language==2),"days"..days,15,historyFilter==days)
   end
+  button(c,g,18+2*(third+8),80,third,46,tr("Все","All"),"allHistory",15,not historyFilter)
   if loadingHistory then
     centeredLabel(c,g,18,140,w-36,80,tr("Загрузка…","Loading…"),"medium",15)
     return
@@ -836,24 +877,19 @@ local function drawHistory(c,g,w,h)
   local row=math.min(108,floor((h-202)/4))
   for i,record in ipairs(entries) do
     local y=134+(i-1)*row
-    fitLabel(c,g,24,y+4,recordName(record),"medium",15,nil,w*.46)
+    local quick=repeatable[record.id]
+    local space=quick and 132 or 0
+    local width=w-48-space
     local date=record.date~="" and record.date or tr("Без даты","Date unavailable")
-    fitLabel(c,g,w-24,y+4,date,"small",15,"right",w*.46)
-    fitLabel(c,g,24,y+35,Summary.brief(record,tr,mmss),"medium",15,nil,w-48)
+    fitLabel(c,g,24,y+4,recordName(record),"medium",15,nil,w>h and width*.53 or width)
+    if w>h then fitLabel(c,g,24+width,y+6,date,"small",15,"right",width*.45)
+    else fitLabel(c,g,24,y+66,date,"small",15,nil,width) end
+    fitLabel(c,g,24,y+35,Summary.brief(record,tr,mmss),"medium",15,nil,width)
+    if quick then button(c,g,w-144,y+floor((row-44)/2),120,44,tr("Повторить","Repeat"),"repeatEntry"..record.id,15) end
     rect(g,18,y+row-3,w-36,1,15)
-    hit(18,y,w-36,row,"entry"..record.id)
+    hit(18,y,w-36-space,row,"entry"..record.id)
   end
   pagination(c,g,w,h-59,historyPage,historyPages)
-end
-
-local function restoreSettings(record)
-  if record.mode==7 then
-    local prep=type(record.setup)=="table" and record.setup.prep
-    if type(prep)=="number" and prep%1==0 and prep>=fields.prep[1] and prep<=fields.prep[2]
-      and Blocks.valid(record.program,modeFields,fields) then return record.program end
-    return
-  end
-  return Repeat.restore(record,wods,modeFields,fields)
 end
 
 local function drawSummary(c,g,w,h,record)
@@ -900,7 +936,7 @@ local function drawSummary(c,g,w,h,record)
   end
   pagination(c,g,w,h-127,resultPage,summaryPages)
   local gap,width=8,w-2*m
-  local canRepeat=fromHistory and restoreSettings(record)
+  local canRepeat=fromHistory and repeatable[record.id]
   local side=fromHistory and not canRepeat and floor(width*.30) or floor(width*.225)
   local right=(not fromHistory or canRepeat) and side+gap or 0
   local title=record.result and tr("Изменить результат","Edit result") or tr("Записать результат","Record result")
@@ -996,7 +1032,7 @@ local function board(c,g,w,h,ms,prefix,seconds,rest,phase)
   end
   if status then fitLabel(c,g,margin,canAdvance and 58 or 18,status,canAdvance and "medium" or "large",fg,nil,w*.49-margin) end
   local hint,detail,nextUp
-  if (mode==0 or mode==Blocks.manualRest) and rest then
+  if (mode==0 or mode==Blocks.rest) and rest then
     nextUp=Blocks.nextName(tr,modeName) or phaseName("FINISH")
   elseif mode==2 then
     if plan.cap>0 then hint=tr("Лимит  ","Time cap  ")..mmss(plan.cap*60) end
@@ -1047,7 +1083,11 @@ end
 local function start(c,now,program)
   if stage=="finished" and compound then program=compound.program end
   local previousPlan=stage=="finished" and plan
-  if not previousPlan then comparisonRecord=(page=="repeatSetup" or page=="blocks") and repeatSource or nil end
+  if previousPlan then
+    if not comparisonRecord and activeRecord and activeRecord.id then
+      comparisonRecord,repeatParent=activeRecord,"home"
+    end
+  else comparisonRecord=(page=="repeatSetup" or page=="blocks") and repeatSource or nil end
   repeatSource=nil
   if stage=="setup" and not program and not comparisonRecord and cfg.homeWod~=(wodIndex or 0) then
     cfg.homeWod=wodIndex or 0; pcall(save,c)
@@ -1060,7 +1100,7 @@ local function start(c,now,program)
     for k,v in pairs(wod.overrides) do plan[k]=v end
   end
   if comparisonRecord then
-    plan.prep=previousPlan and plan.prep or comparisonRecord.setup.prep
+    if not previousPlan and comparisonRecord.setup then plan.prep=comparisonRecord.setup.prep end
     if page=="repeatSetup" then
       plan.mode=comparisonRecord.mode
       plan.prep=editor.prep
@@ -1103,7 +1143,9 @@ local function referenceFor(record)
 end
 local function returnToSetup()
   stage,scoreRound="setup",nil
-  if comparisonRecord then
+  if repeatParent=="home" then
+    comparisonRecord,repeatParent=nil,nil
+  elseif comparisonRecord then
     repeatSource,pastRecord=comparisonRecord,nil
     comparisonRecord=referenceFor(repeatSource)
   end
@@ -1119,12 +1161,13 @@ local function back(now)
   if stage=="setup" then
     if page=="home" then return false end
     if page=="past" then page,pastRecord="history",nil; loadHistory(historyPage)
-    elseif page=="repeatSetup" then
-      page,pastRecord,repeatSource,editor,wodIndex="past",repeatSource,nil,nil,nil
+    elseif (page=="repeatSetup" or page=="blocks" and Blocks.view=="plan") and repeatSource then
+      page=repeatParent or "past"
+      pastRecord,repeatSource,editor,wodIndex=page=="past" and repeatSource or nil,nil,nil,nil
+      if page=="history" then loadHistory(historyPage) end
     elseif page=="number" then page,editField=valueParent,nil
     elseif page=="blocks" then
       if Blocks:back() then editor=Blocks.draft
-      elseif repeatSource then page,pastRecord,repeatSource="past",repeatSource,nil
       else page,editor="home",nil end
     elseif page=="card" then page,wodIndex=cardParent,nil
     else page,editor="home",nil end
@@ -1176,12 +1219,7 @@ local function action(c,id,now)
   if id=="back" then back(now); return end
   if record then
     if id=="repeatHistory" and page=="past" then
-      local values,selectedWod=restoreSettings(record)
-      if values then
-        repeatSource,pastRecord=record,nil
-        if record.mode==7 then openBlockProgram(values)
-        else editor,wodIndex,page=values,selectedWod,"repeatSetup" end
-      end
+      reviewRepeat(record,"past")
       return
     elseif id=="editResult" then
       resultDraft=Result.open(record,wods[record.wod])
@@ -1255,11 +1293,13 @@ local function action(c,id,now)
         refreshPeriod(c)
       elseif id=="prev" or id=="next" then loadHistory(historyPage+(id=="next" and 1 or -1))
       else
-        local number=tonumber(id:match("^entry(%d+)$"))
+        local quick=tonumber(id:match("^repeatEntry(%d+)$"))
+        local number=quick or tonumber(id:match("^entry(%d+)$"))
         for _,entry in ipairs(entries) do
           if entry.id==number then
-            page,pastRecord,resultPage="past",entry,1
             comparisonRecord=referenceFor(entry)
+            if quick then reviewRepeat(entry,"history")
+            else page,pastRecord,resultPage="past",entry,1 end
             break
           end
         end
@@ -1288,7 +1328,7 @@ local function action(c,id,now)
       end
     elseif id=="customPreset" or id:match("^field%a+$") then
       editField=id=="customPreset" and presets[cfg.mode].key or id:sub(6)
-      draft=tostring((editor or cfg)[editField]); replaceDraft=true
+      draft=tostring((editor or cfg)[editField] or fields[editField][4]); replaceDraft=true
       valueParent,page=page,"number"
     elseif id=="en" or id=="ru" then
       cfg.language=id=="en" and 2 or 1; pcall(save,c)
@@ -1298,9 +1338,9 @@ local function action(c,id,now)
       local spec=fields[name]
       if spec then
         local values=editor or cfg
-        local position=(values[name]-spec[1])/spec[3]
+        local position=values[name]/spec[3]
         local nextStep=sign=="+" and floor(position)+1 or ceil(position)-1
-        values[name]=math.max(spec[1],math.min(spec[2],spec[1]+nextStep*spec[3]))
+        values[name]=math.max(spec[1],math.min(spec[2],nextStep*spec[3]))
         if not editor then pcall(save,c) end
       end
     end
@@ -1309,8 +1349,8 @@ local function action(c,id,now)
   local ms=elapsed(now)
   local score=tonumber(id:match("^score(%d+)$"))
   if compound and (stage=="running" or stage=="paused") and ms>=0
-    and (id=="nextBlock"..compound.index or id=="secondary" and stage=="running" and Blocks.isManual(plan.mode)) then
-    compound.early=not (Blocks.isManual(plan.mode) or plan.mode==2 and plan.timeRounds==0)
+    and (id=="nextBlock"..compound.index or id=="secondary" and stage=="running" and Blocks.isInterval(plan.mode)) then
+    compound.early=not (Blocks.isInterval(plan.mode) and not plan.blockSeconds or plan.mode==2 and plan.timeRounds==0)
     compound.pauseNext=stage=="paused"
     bank,stage,result=ms,"finished","FINISH"
   elseif score and plan.mode==5 then

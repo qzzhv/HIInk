@@ -599,7 +599,7 @@ loadApp(); tap("wods"); tap("runWod4"); check("01",60,false,"WORK")
 assert(visible("Fight Gone Bad"))
 loadApp(); assert(visible("Fight Gone Bad")); tap("primary"); check("01",60,false,"WORK")
 loadApp(); tap("mode3"); tap("editHome"); tap("fieldevery")
-tap("value4"); assert(not button("applyValue")); key("ok")
+tap("value0"); assert(not button("applyValue")); key("ok")
 assert(button("eraseValue"),"invalid interval must keep the editor open")
 tap("eraseValue"); assert(not button("applyValue"))
 tap("value4"); tap("value5"); tap("applyValue"); assert(visible("00:45"))
@@ -812,12 +812,12 @@ loadApp(); tap("preset2"); tap("primary"); check("00",960,false,"WORK")
 -- Exact values survive editing, saving a preset, and loading the app again.
 loadApp({["settings.txt"]="mode=3\nprep=0\nlanguage=2"})
 tap("preset2"); tap("editHome"); tap("fieldevery")
-assert(visible("15–180 s") and visible("buttons ±15"))
+assert(visible("1–3600 s") and visible("buttons ±15"))
 tap("value2"); tap("value3"); tap("applyValue"); tap("savePreset")
 assert(prefs["settings.txt"]:match("every=23\n") or prefs["settings.txt"]:match("every=23$"))
 loadApp(); tap("preset1"); tap("preset2"); tap("editHome")
 assert(visible("00:23"))
-tap("-every"); assert(visible("00:15")); tap("-every"); assert(visible("00:15")); back()
+tap("-every"); assert(visible("00:15")); tap("-every"); assert(visible("00:01")); back()
 tap("editHome"); tap("+every"); assert(visible("00:30"))
 tap("+every"); assert(visible("00:45")); tap("-every"); assert(visible("00:30")); back()
 tap("primary"); check("01",23,false,"WORK"); advance(23000); check("02",23,false,"WORK")
@@ -882,6 +882,16 @@ for orientation=1,2 do
     advance(30000)
     assert(visible(ru and "Дальше · Финиш" or "Next · Finish"))
     advance(10000); check("En",60,false,"FINISH")
+    loadApp({["settings.txt"]="mode=5\nprep=0\nstations=2\nstationSecs=1\nstationRest=4\nstationRounds=2\norientation="..orientation.."\nlanguage="..language})
+    tap("primary"); advance(2000)
+    local nextStation=ru and "Дальше · Станция 1" or "Next · Station 1"
+    assert(visible(nextStation) and button("score1"))
+    advance(3999); assert(visible(nextStation)); advance(1); check("02",1,false,"WORK")
+    loadApp({["settings.txt"]="mode=6\nprep=0\nsplitRounds=3\nsplitRest=10\norientation="..orientation.."\nlanguage="..language})
+    tap("primary"); advance(80000); key("down"); advance(10000)
+    advance(75000); tap("count")
+    assert(visible(ru and "на 5 с быстрее" or "5 s faster"))
+    assert(visible(ru and "Дальше · Раунд 3" or "Next · Round 3"))
   end
 end
 loadApp({["settings.txt"]="mode=1\nprep=0"})
@@ -1073,7 +1083,12 @@ do
   store=require("history").open(c)
   latest=store:get(1); latest.setup=nil; assert(store:save(latest))
   loadApp(); tap("history"); tap("next"); tap("entry1")
-  assert(visible("Финиш") and not button("repeatHistory"))
+  assert(visible("Финиш") and button("repeatHistory"))
+  tap("repeatHistory"); assert(visible("Проверьте параметры") and not timer)
+  tap("primary"); advance(17000); tap("secondary")
+  local legacyView=summaryText()
+  contains(legacyView,"13:42","00:17")
+  assert(not legacyView:find("Быстрее",1,true))
 end
 
 -- A named WOD keeps its identity and format when today's home selection changes.
@@ -1159,7 +1174,7 @@ do
     tap("blocks"); assert(visible("Add the first timer") and not button("primary"))
     tap("blockAdd"); tap("blockMode3"); tap("blockPreset1"); value("emomRounds",6); value("every",60); tap("blockSave")
     tap("blockAdd"); tap("blockMode1"); value("minutes",8); tap("blockSave")
-    tap("blockAdd"); tap("blockMode0"); value("restSeconds",90); tap("blockSave")
+    tap("blockAdd"); tap("blockMode9"); value("blockSeconds",90); tap("blockSave")
     tap("blockRow3"); tap("blockEarlier"); assert(visible("2 · Rest") and visible("Total 15:30"))
     tap("blockRow1"); tap("blockDelete"); back(); back()
     loadApp(); tap("blocks"); assert(visible("Total 15:30") and visible("3 · AMRAP"))
@@ -1183,7 +1198,7 @@ do
   -- Manual finish starts the next block immediately; a delayed callback may span multiple timed blocks.
   loadApp({["settings.txt"]="prep=0\nlanguage=2"})
   tap("blocks"); tap("blockAdd"); tap("blockMode2"); tap("blockSave")
-  tap("blockAdd"); tap("blockMode0"); value("restSeconds",2); tap("blockSave")
+  tap("blockAdd"); tap("blockMode9"); value("blockSeconds",2); tap("blockSave")
   tap("blockAdd"); tap("blockMode3"); value("every",15); value("emomRounds",1); tap("blockSave")
   tap("primary"); advance(13000); tap("nextBlock1"); check("02",2,true,"REST")
   advance(33000); contains(summaryText(),"Blocks completed: 3/3","00:13","00:02","00:15")
@@ -1220,7 +1235,7 @@ do
       tap("blockSave")
       if mode==9 and visible("1 · Rest") and not visible("2 · Work") then assert(not button("primary")) end
     end
-    loadApp(); tap("blocks"); assert(visible("Until tap"))
+    loadApp(); tap("blocks"); assert(visible("Manual"))
     tap("primary"); assert(not button("nextBlock1")); advance(5000)
     advance(95000); check("01",95,true,"REST"); tap("nextBlock1")
     advance(12345); check("02",12,false,"WORK")
@@ -1234,7 +1249,7 @@ do
     assert(record.blocks[1].status=="FINISH" and record.blocks[4].status=="FINISH")
     contains(summaryText(),"ended early","01:12")
     loadApp(); tap("history"); tap("entry1"); tap("repeatHistory")
-    assert(visible("2 · Work") and visible("Until tap")); tap("primary"); advance(5000)
+    assert(visible("2 · Work") and visible("Manual")); tap("primary"); advance(5000)
     tap("nextBlock1"); tap("nextBlock2"); advance(30000); check("04",0,true,"REST")
     advance(1000); tap("nextBlock4")
     local repeated=c.json:decode(prefs["history-000001.json"])[2]
@@ -1243,7 +1258,7 @@ do
 
   -- A tap spanning the automatic boundary must not also end the following block.
   loadApp({["settings.txt"]="prep=0\nlanguage=1"})
-  tap("blocks"); tap("blockAdd"); tap("blockMode0"); value("restSeconds",2); tap("blockSave")
+  tap("blocks"); tap("blockAdd"); tap("blockMode9"); value("blockSeconds",2); tap("blockSave")
   tap("blockAdd"); tap("blockMode1"); tap("blockSave"); tap("primary"); advance(1900)
   local nextTarget=assert(button("nextBlock1"))
   local x,y=nextTarget.x+12,nextTarget.y+12
@@ -1255,6 +1270,83 @@ do
   assert(final.status=="FINISH" and final.ms==5500 and final.blocks[1].status=="FINISH")
   assert(final.blocks[2].status=="EARLY" and final.blocks[2].splits[1]==3500)
   contains(summaryText(),"досрочно")
+end
+-- Block presets reuse the home captions and the saved values, in both languages and sizes.
+for orientation=1,2 do
+  for language=1,2 do
+    loadApp({["settings.txt"]="orientation="..orientation.."\nlanguage="..language,
+      ["presets.txt"]="1=120\n4=180,45\n7=55,7\n10=35,13,48\n13=11,12,240,600\n16=45,400"})
+    for mode=1,6 do
+      tap("mode"..mode)
+      local titles={}
+      for i=1,3 do titles[i]=chipText("preset"..i):gsub("|","") end
+      tap("blocks"); tap("blockAdd"); tap("blockMode"..mode)
+      for i=1,3 do
+        local title=chipText("blockPreset"..i):gsub("|","")
+        -- Narrow chips can wrap round counts onto their own line.
+        local function plain(s) return (s:gsub("×",""):gsub("·",""):gsub("Без лимита","Без лим.")) end
+        assert(plain(title)==plain(titles[i]),"block and home preset captions differ")
+      end
+      tap("blockPreset1"); tap("blockSave"); back()
+    end
+  end
+end
+
+do
+  local function value(field,n)
+    tap("field"..field)
+    for d in tostring(n):gmatch(".") do tap("value"..d) end
+    tap("applyValue")
+  end
+  -- Old timed and manual rests can both be edited using the same two choices.
+  local old={{mode=0,restSeconds=90},{mode=8},{mode=9}}
+  loadApp({["settings.txt"]="prep=0\nlanguage=2",["blocks.json"]=c.json:encode(old)})
+  tap("blocks"); assert(visible("01:30") and visible("Manual"))
+  tap("blockAdd"); assert(button("blockMode8") and button("blockMode9") and not button("blockMode0")); back()
+  tap("blockRow1"); tap("blockManual"); tap("blockSave")
+  tap("blockRow2"); value("blockSeconds",86400); tap("blockSave"); assert(visible("1440:00"))
+  tap("blockRow2"); value("blockSeconds",4); tap("blockSave")
+  tap("blockRow3"); value("blockSeconds",3); tap("blockSave")
+  loadApp(); tap("blocks"); tap("primary"); advance(17000); check("01",17,true,"REST")
+  tap("nextBlock1"); check("02",4,false,"WORK"); advance(4500); check("03",3,true,"REST")
+  advance(2500); local result=c.json:decode(prefs["history-000001.json"])[1]
+  assert(result.status=="FINISH" and result.ms==24000 and result.program[2].blockSeconds==4)
+  loadApp(); tap("history")
+  assert(button("days7").x<button("days30").x and button("days30").x<button("allHistory").x)
+  tap("repeatEntry1"); assert(visible("00:04") and not timer); back()
+  assert(button("entry1") and not button("editResult")); tap("repeatEntry1")
+  local savedPlan=prefs["blocks.json"]
+  tap("blockRow2"); value("blockSeconds",4); tap("blockSave")
+  assert(prefs["blocks.json"]==savedPlan,"editing a historical attempt replaced the home plan")
+  tap("primary")
+  tap("nextBlock1"); advance(7000)
+  assert(c.json:decode(prefs["history-000001.json"])[2].repeatOf==1)
+  -- A portrait rail can represent 99 rounds and the 99th interval still finishes exactly.
+  loadApp({["settings.txt"]="prep=0\nlanguage=2\norientation=2"}); tap("mode3"); tap("editHome")
+  value("every",1); value("emomRounds",99); tap("primary"); advance(98000)
+  check("99",1,false,"WORK"); advance(1000); check("En",99,false,"FINISH")
+  tap("primary"); advance(99000)
+  local repeatRun=c.json:decode(prefs["history-000001.json"])[2]
+  assert(repeatRun.repeatOf==1 and repeatRun.setup.every==1 and repeatRun.setup.emomRounds==99)
+  -- Every ordinary timer reopens from the history list in two taps, with its own parameters.
+  for mode=1,6 do
+    loadApp({["settings.txt"]="mode="..mode.."\nprep=0\nlanguage=2"})
+    tap("primary"); advance(1000); tap("primary"); tap("secondary")
+    loadApp(); tap("history"); tap("repeatEntry1"); assert(not timer); tap("primary")
+    advance(1000); tap("primary"); tap("secondary")
+    local attempts=c.json:decode(prefs["history-000001.json"])
+    assert(attempts[2].repeatOf==1 and attempts[2].mode==mode)
+    for k,v in pairs(attempts[1].setup) do assert(attempts[2].setup[k]==v) end
+  end
+  for _,case in ipairs({{1,"minutes",1440},{2,"cap",1440},{2,"timeRounds",99},{3,"every",3600},
+    {4,"tabWork",3600},{4,"tabRest",3600},{5,"stations",32},{5,"stationRounds",99},
+    {5,"stationSecs",1},{5,"stationRest",3600},{6,"splitRounds",99},{6,"splitRest",3600}}) do
+    loadApp({["settings.txt"]="prep=0\nlanguage=2\norientation=2"})
+    tap("mode"..case[1]); tap("preset1"); tap("editHome"); value(case[2],case[3]); tap("savePreset")
+    loadApp(); tap("primary"); tap("primary"); tap("secondary")
+    local record=c.json:decode(prefs["history-000001.json"])[1]
+    assert(record.setup[case[2]]==case[3],"parameter lost at its new limit: "..case[2])
+  end
 end
 -- A full private directory still permits editing old workouts. Reading one
 -- page uses one group even with all 510 history files present.

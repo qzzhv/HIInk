@@ -46,7 +46,7 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 | Timer | How it works |
 | --- | --- |
 | AMRAP | Complete as many rounds as possible before the countdown ends. Tap to log each one. |
-| For Time | Track total elapsed time. Set a goal of 1–30 rounds and tap the clock face after each one. The final tap finishes the workout. With the goal set to 0, tap **Finish** yourself. A time cap is optional in either case. |
+| For Time | Track total elapsed time. Set a goal of 1–99 rounds and tap the clock face after each one. The final tap finishes the workout. With the goal set to 0, tap **Finish** yourself. A time cap is optional in either case. |
 | EMOM | Start a new interval on a schedule. Choose the interval length and number of rounds. |
 | Tabata | Alternate work and rest. The default is eight rounds of 20 seconds on and 10 seconds off. |
 | Stations | Move between stations on the clock, rest between rounds and record each round’s score. |
@@ -60,7 +60,7 @@ Chain timers and rest periods into a single workout. For example, a 6-minute EMO
 
 [Three-block workout on the reader (Russian)](docs/design/block-plan.png)
 
-Choose **Work** or **Rest** marked **Until tap** for an open-ended block. The clock counts up. Tap **Next block** to advance, including during a timed interval, or **Finish plan** on the last block. History keeps the actual time spent in each block.
+Add **Work** or **Rest**, then choose **Manual** to count up or **Timed** to enter a duration. Block preset buttons show the same parameters as the home screen. Tap **Next block** to advance, including during a timed interval, or **Finish plan** on the last block. History keeps the actual time spent in each block.
 
 ## History and results
 
@@ -68,7 +68,7 @@ Open **History** on the home screen and choose a workout to see the same summary
 
 Tap **Record result** in the summary at the finish or in History. A benchmark workout opens its own scoring fields. For a free timer, choose what to record. For example, after eight full rounds of Cindy and seven push-ups in the ninth, HIInk counts the five preceding pull-ups and shows **8 rounds + 12 reps**. To make a correction, tap **Edit result**. Your original splits stay in the summary.
 
-Open a history entry with saved settings and tap **Repeat** to compare your next result with that attempt. Choose the last **7 or 30 days** in History. Add the HIInk widget in the Xteink phone app’s Dynamic Desk editor and tap it to open the corresponding workouts. In HIInk Settings you can enable the lock screen to see counts by mode for the same period.
+In History, tap **Repeat** beside a timer, WOD or plan, review the settings and tap **Start**. For an older entry without a settings snapshot, review the suggested parameters. The filters are **Last 7 days**, **Last 30 days** and **All**. Add the HIInk widget in the Xteink phone app’s Dynamic Desk editor and tap it to open the corresponding workouts. In HIInk Settings you can enable the lock screen to see counts by mode for the same period.
 
 <img src="docs/design/portrait-finish-en.png" width="320" alt="Cindy finish screen in portrait showing 20:00, eight rounds plus twelve reps, and the measured splits." />
 

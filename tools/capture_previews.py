@@ -90,13 +90,14 @@ def capture(state_dir, language):
 
         plan = launch("block-plan")
         plan.tap_text("Блоки")
-        for mode, old, new in (("EMOM", "10", "6"), ("Отдых по таймеру", None, None),
+        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", "По таймеру", "90"),
                                ("AMRAP", "10 мин", "8")):
             plan.tap_text("+ Блок")
             plan.tap_text(mode)
             if old:
                 plan.tap_text(old)
-                plan.tap_text(new)
+                for digit in new:
+                    plan.tap_text(digit)
                 plan.tap_text("Готово")
             plan.tap_text("Сохранить блок")
         expected = ("Всего 15:30", "1 · EMOM", "06:00", "2 · Отдых", "01:30", "3 · AMRAP", "08:00")
@@ -108,6 +109,8 @@ def capture(state_dir, language):
         for mode in ("Работа", "Отдых"):
             manual.tap_text("+ Блок")
             manual.tap_text(mode)
+            if mode=="Отдых":
+                interval_editor=shot(manual)
             manual.tap_text("Сохранить блок")
         manual.tap_text(start)
         manual.advance(57_000)
@@ -117,6 +120,19 @@ def capture(state_dir, language):
         shot(manual).save(DESIGN / "manual-rest.png")
         manual.tap_text("Завершить план")
         assert manual.has_text("Блоков завершено: 2/2")
+
+        ordinary = launch("history-repeat")
+        ordinary.tap_text("На время")
+        ordinary.tap_text(start)
+        ordinary.advance(57_000)
+        ordinary.tap_text("Финиш")
+        ordinary.tap_text("Настройки")
+        ordinary.tap_text(back)
+        ordinary.tap_text("История")
+        assert ordinary.has_text("За 7 дней") and ordinary.has_text("Повторить")
+        grid("interval-and-history.png", [[interval_editor, shot(ordinary)]])
+        ordinary.tap_text("Повторить")
+        assert ordinary.has_text("Лимит времени") and ordinary.has_text("Старт")
 
     emu = launch("portrait")
     emu.tap_text(settings)

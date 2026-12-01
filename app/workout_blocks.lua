@@ -1,8 +1,13 @@
 local M={}
--- 0 is timed rest, 1–6 are timers, and 7 identifies the whole plan in history.
-M.manualWork,M.manualRest=8,9
-function M.isManual(mode)
-  return mode==M.manualWork or mode==M.manualRest
+M.work,M.rest=8,9
+function M.isInterval(mode)
+  return mode==M.work or mode==M.rest
+end
+
+function M.canonical(block)
+  -- The first candidate stored timed rests separately from manual rests.
+  if block.mode==0 then return {mode=M.rest,blockSeconds=block.restSeconds} end
+  return block
 end
 local limit,perPage=12,4
 local filename="blocks.json"
@@ -25,6 +30,7 @@ end
 
 function M.duration(p)
   if p.mode==0 then return p.restSeconds end
+  if M.isInterval(p.mode) then return p.blockSeconds end
   if p.mode==1 then return p.minutes*60 end
   if p.mode==2 and p.cap>0 then return p.cap*60 end
   if p.mode==3 then return p.emomRounds*p.every end
@@ -56,19 +62,27 @@ function M.valid(program,modeFields,fields,draft)
   if type(program)~="table" or #program<1 or #program>limit then return false end
   local work=false
   for _,block in ipairs(program) do
-    if type(block)~="table" or not (modeFields[block.mode] or M.isManual(block.mode)) then return false end
+    if type(block)~="table" then return false end
+    if block.mode==0 and block.restSeconds==nil then return false end
+    block=M.canonical(block)
+    if not (modeFields[block.mode] or M.isInterval(block.mode)) then return false end
+    if M.isInterval(block.mode) and block.blockSeconds~=nil then
+      local seconds=block.blockSeconds
+      if type(seconds)~="number" or seconds%1~=0 or seconds<1 or seconds>fields.blockSeconds[2] then return false end
+    end
     for _,key in ipairs(modeFields[block.mode] or {}) do
       local value,spec=block[key],fields[key]
       if type(value)~="number" or value%1~=0 or value<spec[1] or value>spec[2] then return false end
     end
-    work=work or block.mode~=0 and block.mode~=M.manualRest
+    work=work or block.mode~=M.rest
   end
   return work or draft==true
 end
 
-function M:open(program)
+function M:open(program,fromHistory)
+  self.fromHistory=fromHistory
   self.program={}
-  for i,block in ipairs(program or {}) do self.program[i]=copy(block) end
+  for i,block in ipairs(program or {}) do self.program[i]=copy(M.canonical(block)) end
   self.view,self.selected,self.draft,self.error="plan",1,nil,nil
 end
 
@@ -92,8 +106,10 @@ function M:commit(c,id)
     nextList[i],nextList[to]=nextList[to],nextList[i]
     i=to
   end
-  local data=c.json:encode(nextList)
-  if not data or not c.storage:write(filename,data) then self.error="save"; return end
+  if not self.fromHistory then
+    local data=c.json:encode(nextList)
+    if not data or not c.storage:write(filename,data) then self.error="save"; return end
+  end
   self.program,self.selected=nextList,math.max(1,math.min(i,#nextList))
   self.view,self.draft,self.error="plan",nil,nil
 end
@@ -110,7 +126,7 @@ function M:back()
 end
 
 local function timeLabel(p,ui)
-  if M.isManual(p.mode) then return ui.tr("До нажатия","Until tap") end
+  if M.isInterval(p.mode) and not p.blockSeconds then return ui.tr("Вручную","Manual") end
   local duration=M.duration(p)
   if not duration then return ui.tr("До финиша","Open end") end
   return (p.mode==2 and ui.tr("до ","up to ") or "")..ui.mmss(duration)
@@ -173,27 +189,31 @@ function M:draw(ui,c,g,w,h)
     if runnable then ui.start(c,g,m+half+gap,footer,width-half-gap,54,"primary") end
   elseif self.view=="pick" then
     local half=math.floor((width-gap)/2)
-    local row=math.min(86,math.floor((h-100)/5))
-    for i,mode in ipairs({M.manualWork,M.manualRest,1,2,3,4,5,6,0}) do
+    local row=math.min(86,math.floor((h-100)/4))
+    for i,mode in ipairs({M.work,M.rest,1,2,3,4,5,6}) do
       local x=m+((i-1)%2)*(half+gap)
-      local title=mode==0 and tr("Отдых по таймеру","Timed rest") or ui.modeName(mode)
-      local subtitle=M.isManual(mode) and tr("До нажатия","Until tap") or nil
-      button(c,g,x,86+math.floor((i-1)/2)*row,half,row-8,title,"blockMode"..mode,15,false,subtitle)
+      button(c,g,x,86+math.floor((i-1)/2)*row,half,row-8,ui.modeName(mode),"blockMode"..mode,15)
     end
   elseif self.view=="delete" then
     fit(c,g,m,100,self.selected.." · "..ui.modeName(self.draft.mode),"medium",15,nil,width)
     button(c,g,m,footer,width,54,tr("Удалить блок","Remove block"),"blockDeleteYes",15)
   else
     local mode=self.draft.mode
-    if M.isManual(mode) then
-      fit(c,g,m,90,tr("До ручного переключения","Runs until you advance"),"medium",15,nil,width)
-    elseif mode~=0 then
+    if M.isInterval(mode) then
+      local seconds=self.draft.blockSeconds
+      local half=math.floor((width-gap)/2)
+      fit(c,g,m,86,tr("Длительность","Duration"),"medium",15,nil,width)
+      button(c,g,m,126,half,64,tr("Вручную","Manual"),"blockManual",15,not seconds)
+      button(c,g,m+half+gap,126,half,64,tr("По таймеру","Timed"),"fieldblockSeconds",15,seconds~=nil,
+        seconds and ui.mmss(seconds))
+    else
       local slotW=math.floor((width-2*gap)/3)
       for i=1,3 do
-        button(c,g,m+(i-1)*(slotW+gap),84,slotW,46,tr("Пресет ","Preset ")..i,"blockPreset"..i,15)
+        local title,detail=ui.presetLabel(c,mode,i,slotW)
+        button(c,g,m+(i-1)*(slotW+gap),84,slotW,46,title,"blockPreset"..i,15,false,detail)
       end
     end
-    local top=mode==0 and 86 or 140
+    local top=140
     local existing=self.program[self.selected]
     local keys=ui.modeFields[mode]
     if keys then
@@ -213,6 +233,8 @@ end
 function M:action(id,c,ui,cfg)
   if id=="blockAdd" and #self.program<limit then
     self.view,self.selected="pick",#self.program+1
+  elseif id=="blockManual" and self.draft and M.isInterval(self.draft.mode) then
+    self.draft.blockSeconds=nil
   elseif id=="blockPrev" or id=="blockNext" then
     local current=math.ceil(self.selected/perPage)
     self.selected=(current+(id=="blockNext" and 1 or -1)-1)*perPage+1
@@ -226,7 +248,7 @@ function M:action(id,c,ui,cfg)
     local slot=tonumber(id:match("^blockPreset(%d)$"))
     if row and self.program[row] then
       self.selected,self.draft,self.view=row,copy(self.program[row]),"edit"
-    elseif mode and (ui.modeFields[mode] or M.isManual(mode)) then
+    elseif mode and mode~=0 and (ui.modeFields[mode] or M.isInterval(mode)) then
       self.draft={mode=mode}
       for _,k in ipairs(ui.modeFields[mode] or {}) do self.draft[k]=cfg[k] end
       self.view="edit"

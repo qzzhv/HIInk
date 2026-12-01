@@ -1,5 +1,6 @@
 local Result = require("workout_result")
 local Summary = require("workout_summary")
+local Blocks = require("workout_blocks")
 local M = {}
 
 -- A catalog index alone cannot identify the original workout after an update.
@@ -44,6 +45,17 @@ local function equal(a,b)
   if type(a) ~= "table" or type(b) ~= "table" then return a == b end
   for k,v in pairs(a) do if not equal(v,b[k]) then return false end end
   for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+local function sameProgram(a,b)
+  if not a or not b then return a==b end
+  if type(a)~="table" or type(b)~="table" then return false end
+  if #a~=#b then return false end
+  for i,block in ipairs(a) do
+    if type(block)~="table" or type(b[i])~="table" then return false end
+    if not equal(Blocks.canonical(block),Blocks.canonical(b[i])) then return false end
+  end
   return true
 end
 
@@ -137,7 +149,7 @@ function M.comparison(previous, current, tr, mmss, font, width)
     end
   end
   if previous.mode == current.mode and previous.setup and equal(previous.setup,current.setup)
-    and equal(previous.program,current.program) and previous.status == current.status
+    and sameProgram(previous.program,current.program) and previous.status == current.status
     and (current.status == "FINISH" or current.status == "TIME CAP") then
     add(delta(a,b,tr))
   end
