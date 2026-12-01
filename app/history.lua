@@ -55,7 +55,7 @@ function History:get(id)
   local item=rows and rows[(id-1)%perFile+1]
   if type(item)~="table" or item.id~=id or type(item.scores)~="table"
     or type(item.splits)~="table" or type(item.ms)~="number"
-    or type(item.date)~="string" or type(item.mode)~="number" or item.mode<1 or item.mode>6
+    or type(item.date)~="string" or type(item.mode)~="number" or item.mode<1 or item.mode>7
     or type(item.target)~="number" or type(item.rounds)~="number" then return nil end
   local record=copy(item)
   record.scores={}
@@ -105,7 +105,8 @@ function History.localStart(clock,elapsedMs)
   local parts={y=tostring(year),m=string.format("%02d",month),d=string.format("%02d",day)}
   local order,sep=t.date_order or "ymd",t.date_sep or "/"
   return parts[order:sub(1,1)]..sep..parts[order:sub(2,2)]..sep..parts[order:sub(3,3)]
-    ..string.format(" %02d:%02d",math.floor(sec/3600)%24,math.floor(sec/60)%60)
+    ..string.format(" %02d:%02d",math.floor(sec/3600)%24,math.floor(sec/60)%60),
+    string.format("%04d-%02d-%02d",year,month,day)
 end
 
 return History

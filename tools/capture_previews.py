@@ -44,7 +44,7 @@ def capture(state_dir, language):
 
     def launch(scene):
         emu = Emu(ROOT / "app", state_dir=state_dir / language / scene,
-                  firmware_api=(2, 18), start_time="2026-01-01T09:00:00", net="replay")
+                  firmware_api=(2, 33), start_time="2026-01-01T09:00:00", net="replay")
         if ru:
             emu.tap_text("Settings")
             emu.tap_text("Русский")
@@ -82,10 +82,26 @@ def capture(state_dir, language):
         grid("display-and-menus.png", [[work, rest], [home, settings_screen]])
         clock = launch("amrap-landscape")
         clock.tap_text(start)
-        clock.advance(207_000)
-        for _ in range(3):
+        clock.advance(10_000)
+        for seconds in (43, 80, 75):
+            clock.advance(seconds * 1000)
             clock.tap(390, 170)
         shot(clock).save(DESIGN / "workout.png")
+
+        plan = launch("block-plan")
+        plan.tap_text("Блоки")
+        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", None, None),
+                               ("AMRAP", "10 мин", "8")):
+            plan.tap_text("+ Блок")
+            plan.tap_text(mode)
+            if old:
+                plan.tap_text(old)
+                plan.tap_text(new)
+                plan.tap_text("Готово")
+            plan.tap_text("Сохранить блок")
+        expected = ("Всего 15:30", "1 · EMOM", "06:00", "2 · Отдых", "01:30", "3 · AMRAP", "08:00")
+        assert all(plan.has_text(text) for text in expected)
+        shot(plan).save(DESIGN / "block-plan.png")
 
     emu = launch("portrait")
     emu.tap_text(settings)
@@ -99,7 +115,8 @@ def capture(state_dir, language):
     for _ in range(2):
         emu.tap(240, 300)
         frames.append(shot(emu))
-    emu.tap_text("-1")
+    undo = word("Undo lap", "Отменить круг")
+    emu.tap_text(undo if emu.has_text(undo) else word("Undo", "Отменить"))
     frames.append(shot(emu))
     emu.tap_text(word("PAUSE", "ПАУЗА"))
     frames.append(shot(emu))

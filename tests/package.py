@@ -53,6 +53,9 @@ def check_recipient_round_trip(check, packer, app, package):
     plain = xtapp.licorice_ctr(key, bytes.fromhex(manifest["iv_data"]), ciphertext)
     expected_data = {p.name: p.read_bytes() for p in (app / "data").iterdir() if p.is_file()}
     expected_data["banks.tsv"] = dict(upstream.collect_data_files(app))["banks.tsv"]
+    for widget in manifest.get("widgets", []):
+        for layout in widget["layouts"].values():
+            expected_data[layout] = (app / layout).read_bytes()
     check_files(check, "DATA", upstream.read_xtdt(plain), expected_data)
 
     damaged = bytearray(raw)

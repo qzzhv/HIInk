@@ -56,10 +56,30 @@ local function useFormat(d, kind)
   d.page = "form"
 end
 
+function R.defaultKind(record, wod)
+  local kind = wod and wod.score or record.scoreKind or suggestions[record.mode]
+  if kind == "time" and record.status == "TIME CAP" then return "cap" end
+  if kind == "cap" and record.status ~= "TIME CAP" then return "time" end
+  return names[kind] and kind
+end
+
+function R.attempt(record)
+  if record.result then return record.result end
+  local kind = R.defaultKind(record)
+  if (kind == "rounds" or kind == "cap") and #(record.splits or {}) == 0 then return end
+  if kind then return measured(record,kind) end
+end
+
+function R.formatName(record,wod,tr)
+  local kind = record.result and record.result.kind or R.defaultKind(record,wod)
+  local title = names[kind]
+  return title and tr(title[1],title[2])
+end
+
 function R.open(record, wod)
   local d = {record=record, wod=wod, fixed=wod and names[wod.score], formats={}}
   local saved = record.result
-  local kind = d.fixed and wod.score or suggestions[record.mode]
+  local kind = R.defaultKind(record, wod)
   if saved and names[saved.kind] then
     kind = saved.kind
     d.formats[kind] = copy(saved)
@@ -134,6 +154,7 @@ end
 function R.format(record, tr)
   return format(record.result, tr)
 end
+R.formatValue = format
 
 local function fieldType(d, field)
   local k = d.values.kind

@@ -8,7 +8,7 @@ Turn your **Xteink X4 Pro** into a gym clock. Start your saved workout with one 
 
 **[Download HIInk.xtapp](https://github.com/qzzhv/HIInk/releases/latest/download/HIInk.xtapp)** · [Installation](#installation) · [All releases](https://github.com/qzzhv/HIInk/releases)
 
-For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.18** or later.
+For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.33** or later.
 
 ![A landscape Tabata session changes from a light work screen to a dark rest screen. A second cell fills when round two begins.](docs/design/tabata.gif)
 
@@ -29,7 +29,7 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 - **Repeat your last workout.** Tap **Start** or press the upper side button. HIInk remembers your choice.
 - **Choose another timer.** Tap its name and then **Start**. Pick a preset or enter a value. In Tabata, **Adjust** lets you change work time, rest time and the number of rounds.
 - **Edit a quick preset.** Select one of the three buttons to the left of **Custom**, tap **Adjust**, change the timer and tap **Save**. The button shows the new settings. In Tabata, **6×40/20** means six rounds of 40 seconds of work and 20 seconds of rest. **Back** discards edits. To use the changes for one workout, tap **Start** directly from the editor.
-- **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **−1** to undo an extra round. The upper side button pauses and resumes the clock.
+- **Count a round.** In AMRAP, tap the clock face or press the lower side button. Tap **Undo lap** to undo an extra round. The upper side button pauses and resumes the clock.
 - **Set an exact interval.** Enter 23 seconds for EMOM and the timer and saved preset will use exactly 23 seconds. From that value, the **−** button selects 15 seconds and **+** selects 30.
 
 ![Editing the second Tabata preset and the home screen after saving. The second button now selects six rounds of 40 seconds of work and 20 seconds of rest.](docs/design/presets-en.png)
@@ -54,11 +54,19 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 
 **12 benchmark WODs (workouts of the day).** Choose from Cindy, Fran, Chelsea, Fight Gone Bad, Hope, Barbara, Helen, Grace, Isabel, Annie, Angie and Mary. Tap a name to see the movements or tap **Start** beside it to begin immediately. [Workout reference](https://www.crossfit.com/faq)
 
+## Training in blocks
+
+Chain timers and rest periods into a single workout. For example, a 6-minute EMOM, 90 seconds of rest and an 8-minute AMRAP take **15:30**. HIInk advances through the plan and saves one history entry with the results of each block. During rest, **Next** shows what comes next. Marking a lap shows its duration and how it compares with the preceding lap.
+
+[Three-block workout on the reader (Russian)](docs/design/block-plan.png)
+
 ## History and results
 
 Open **History** on the home screen and choose a workout to see the same summary you saw at the finish. In AMRAP, compare each round with your average and fastest round. In Stations, check each round’s points and the total. History stays on the reader. If the reader loses power, the interrupted workout keeps its last saved marks.
 
 Tap **Record result** in the summary at the finish or in History. A benchmark workout opens its own scoring fields. For a free timer, choose what to record. For example, after eight full rounds of Cindy and seven push-ups in the ninth, HIInk counts the five preceding pull-ups and shows **8 rounds + 12 reps**. To make a correction, tap **Edit result**. Your original splits stay in the summary.
+
+Open a history entry with saved settings and tap **Repeat** to compare your next result with that attempt. Choose the last **7 or 30 days** in History. Add the HIInk widget in the Xteink phone app’s Dynamic Desk editor and tap it to open the corresponding workouts. In HIInk Settings you can enable the lock screen to see counts by mode for the same period.
 
 <img src="docs/design/portrait-finish-en.png" width="320" alt="Cindy finish screen in portrait showing 20:00, eight rounds plus twelve reps, and the measured splits." />
 

@@ -32,6 +32,7 @@ jobs:
         run: |
           lua5.4 tests/session.lua
           lua5.4 tests/workout_result.lua
+          lua5.4 tests/statistics.lua
       - name: Package and inspect the app
         run: |
           args=()
