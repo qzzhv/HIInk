@@ -12,7 +12,7 @@ For the **Xteink X4 Pro** running **XTOS Licorice** with **InkApp API 2.18** or 
 
 ![A landscape Tabata session changes from a light work screen to a dark rest screen. A second cell fills when round two begins.](docs/design/tabata.gif)
 
-This recording from an earlier version shows the Tabata round on the left and the time until the next phase on the right. The whole screen goes dark for rest. In 1.9.1 the round number and mode codes on the left have a checkerboard fill and a thin outline. Minutes and seconds on the right use solid digits.
+The round number on the left has a checkerboard fill and a thin outline. The solid digits on the right count down to the next phase. The screen turns dark during rest.
 
 HIInk defers full screen refreshes during work. On long intervals, the reader may still flash briefly to clear ghosting. If **WORK** is still highlighted after the flash, keep going.
 
@@ -59,6 +59,8 @@ Installing HIInk over CrossFit Clock keeps your settings. Keep the app open duri
 Open **History** on the home screen and choose a workout to see the same summary you saw at the finish. In AMRAP, compare each round with your average and fastest round. In Stations, check each round’s points and the total. History stays on the reader. If the reader loses power, the interrupted workout keeps its last saved marks.
 
 Tap **Record result** in the summary at the finish or in History. A benchmark workout opens its own scoring fields. For a free timer, choose what to record. For example, after eight full rounds of Cindy and seven push-ups in the ninth, HIInk counts the five preceding pull-ups and shows **8 rounds + 12 reps**. To make a correction, tap **Edit result**. Your original splits stay in the summary.
+
+<img src="docs/design/portrait-finish-en.png" width="320" alt="Cindy finish screen in portrait showing 20:00, eight rounds plus twelve reps, and the measured splits." />
 
 <details>
 <summary>Development and builds</summary>

@@ -130,6 +130,28 @@ def capture(state_dir, language):
     assert emu.has_text(word("6 × 40 / 20 s", "6 × 40 / 20 с")) and emu.has_text("6×40/20")
     grid(f"presets-{language}.png", [[editor], [shot(emu)]])
 
+    emu = launch("finish")
+    emu.tap_text(settings)
+    emu.tap_text(word("Portrait", "Портретная"))
+    emu.tap_text(back)
+    emu.tap_text("WOD")
+    emu.tap_text("Cindy")
+    emu.tap_text(start)
+    emu.advance(10_000)
+    for seconds in (132, 138, 130, 136, 135, 137, 133, 139):
+        emu.advance(seconds * 1000)
+        emu.key("down")
+    emu.advance(120_000)
+    emu.tap_text(word("Record result", "Записать результат"))
+    emu.tap_text(word("Movement", "Упражнение"))
+    emu.tap_text(word("Push-ups", "Отжимания"))
+    emu.tap_text(word("Reps out of", "Повторы из"))
+    emu.tap_text("7")
+    emu.tap_text(word("Done", "Готово"))
+    emu.tap_text(word("Save", "Сохранить"))
+    assert emu.has_text(word("8 rounds + 12 reps", "8 кругов + 12 повторов"))
+    shot(emu).save(DESIGN / word("portrait-finish-en.png", "portrait-finish.png"))
+
 
 if __name__ == "__main__":
     with TemporaryDirectory() as temp:
