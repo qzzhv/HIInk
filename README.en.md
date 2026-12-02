@@ -60,7 +60,7 @@ Chain timers and rest periods into a single workout. For example, a 6-minute EMO
 
 [Three-block workout on the reader (Russian)](docs/design/block-plan.png)
 
-Add **Work** or **Rest**, then choose **Manual** to count up or **Timed** to enter a duration. Block preset buttons show the same parameters as the home screen. Tap **Next block** to advance, including during a timed interval, or **Finish plan** on the last block. History keeps the actual time spent in each block.
+Choose **Work** or **Rest** and enter the duration in seconds. To advance by hand, leave **Manual** selected and save the block. When editing a timed block, tap **Manual** to switch it back. After the first digit that key becomes **0**, so you can enter values such as 30 seconds. Block preset buttons show the same parameters as the home screen. Tap **Next block** to advance, including during a timed interval, or **Finish plan** on the last block. History keeps the actual time spent in each block.
 
 ## History and results
 

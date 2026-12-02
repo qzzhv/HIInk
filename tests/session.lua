@@ -1165,9 +1165,9 @@ end
 -- Build a mixed workout through the same controls used on an X4 Pro.
 do
   local function value(field,n)
-    tap("field"..field)
+    if field~="blockSeconds" then tap("field"..field) end
     for digit in tostring(n):gmatch(".") do tap("value"..digit) end
-    tap("applyValue")
+    if field~="blockSeconds" then tap("applyValue") end
   end
   for _,orientation in ipairs({1,2}) do
     loadApp({["settings.txt"]="language=2\nprep=0\norientation="..orientation})
@@ -1294,16 +1294,40 @@ end
 
 do
   local function value(field,n)
-    tap("field"..field)
+    if field~="blockSeconds" then tap("field"..field) end
     for d in tostring(n):gmatch(".") do tap("value"..d) end
-    tap("applyValue")
+    if field~="blockSeconds" then tap("applyValue") end
   end
-  -- Old timed and manual rests can both be edited using the same two choices.
+  -- Both interval types open directly on the duration keypad, including old plans.
+  for _,language in ipairs({1,2}) do
+    for _,orientation in ipairs({1,2}) do
+      loadApp({["settings.txt"]="language="..language.."\norientation="..orientation})
+      tap("blocks"); tap("blockAdd"); tap("blockMode8")
+      assert(button("blockSave") and visible(language==1 and "Вручную" or "Manual"))
+      tap("value3"); tap("value0"); key("ok")
+      assert(visible("00:30"))
+      tap("blockAdd"); tap("blockMode9"); key("ok"); tap("blockRow2")
+      local bottomKey=assert(button("value0"))
+      assert(bottomKey.h>=44 and bottomKey.y+bottomKey.h<button("blockEarlier").y)
+      tap("value0"); key("ok")
+      local plan=c.json:decode(prefs["blocks.json"])
+      assert(plan[1].blockSeconds==30 and plan[2].mode==9 and plan[2].blockSeconds==nil)
+    end
+  end
   local old={{mode=0,restSeconds=90},{mode=8},{mode=9}}
   loadApp({["settings.txt"]="prep=0\nlanguage=2",["blocks.json"]=c.json:encode(old)})
   tap("blocks"); assert(visible("01:30") and visible("Manual"))
   tap("blockAdd"); assert(button("blockMode8") and button("blockMode9") and not button("blockMode0")); back()
-  tap("blockRow1"); tap("blockManual"); tap("blockSave")
+  tap("blockRow1"); assert(button("value0") and not button("fieldblockSeconds") and visible("90 s"))
+  value("blockSeconds",10); assert(visible("10 s")); back()
+  assert(visible("01:30"),"Back changed the saved duration")
+  tap("blockRow1"); tap("value0"); assert(visible("Manual"))
+  for _,row in ipairs(frame) do assert(row[1]~="text" or row[4]~="0 s") end
+  tap("blockSave")
+  tap("blockRow2"); value("blockSeconds",86401); assert(not button("blockSave")); key("ok")
+  assert(button("eraseValue")); back()
+  tap("blockRow2"); tap("eraseValue"); assert(not button("blockSave"))
+  tap("value0"); tap("value1"); tap("value0"); assert(visible("10 s")); back()
   tap("blockRow2"); value("blockSeconds",86400); tap("blockSave"); assert(visible("1440:00"))
   tap("blockRow2"); value("blockSeconds",4); tap("blockSave")
   tap("blockRow3"); value("blockSeconds",3); tap("blockSave")

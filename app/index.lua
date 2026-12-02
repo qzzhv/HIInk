@@ -25,7 +25,7 @@ local wodsPerPage=6
 local wodPages=math.ceil(#wods/wodsPerPage)
 local wodPage=1
 local fields = {
-  blockSeconds={1,86400,1,60},
+  blockSeconds={0,86400,1,0},
   homeWod={0,#wods,1,0}, orientation={1,2,1,1}, days={7,30,23,7}, filtered={0,1,1,0},
   mode={1,6,1,1}, language={1,2,1,2}, prep={0,300,5,10}, minutes={1,1440,1,12},
   cap={0,1440,1,0}, timeRounds={0,99,1,0}, every={1,3600,15,60}, emomRounds={1,99,1,10},
@@ -273,7 +273,6 @@ end
 
 
 local fieldLabels = {
-  blockSeconds={"Длительность блока","Block duration"},
   minutes={"Длительность","Duration"}, cap={"Лимит времени","Time cap"}, timeRounds={"Круги","Rounds"},
   emomRounds={"Раунды","Rounds"}, every={"Интервал","Interval"},
   tabWork={"Работа","Work"}, tabRest={"Отдых","Rest"}, tabRounds={"Раунды","Rounds"}, stations={"Станции","Stations"},
@@ -519,10 +518,14 @@ local function drawHome(c,g,w,h)
     hit(listX,by,listW,rh,"mode"..i)
   end
 end
-local function drawNumber(c,g,w,h)
+local function numberValue()
   local spec=fields[editField]
   local value=tonumber(draft)
-  local valid=value and value>=spec[1] and value<=spec[2]
+  if value and value>=spec[1] and value<=spec[2] then return value end
+end
+local function drawKeypad(c,g,w,h,bottom)
+  local spec=fields[editField]
+  local interval=editField=="blockSeconds"
   local unit=""
   if editField=="cap" or editField=="minutes" then unit=tr(" мин"," min")
   elseif editField=="prep" or editField=="every" or editField=="stationSecs" or
@@ -531,17 +534,30 @@ local function drawNumber(c,g,w,h)
   local y=86
   local kw=w>h and floor(w*.45) or w-2*m
   local x=w-m-kw
-  local bh=math.min(66,floor((h-174-3*gap)/4))
   local keypadY=w>h and y or 211
+  local bh=math.min(66,floor((bottom-gap-keypadY-3*gap)/4))
   local cw=floor((kw-2*gap)/3)
-  label(c,g,m,y+4,(draft=="" and "—" or draft)..unit,"large",15)
-  local hint=spec[1].."–"..spec[2]..unit
+  local manual=tr("Вручную","Manual")
+  local display=(draft=="" and "—" or draft)..unit
+  if interval then
+    label(c,g,m,y,tr("Длительность","Duration"),"medium",15)
+    y=y+32
+  end
+  label(c,g,m,y+4,interval and draft=="0" and manual or display,"large",15)
+  local hint=(interval and 1 or spec[1]).."–"..spec[2]..unit
   if spec[3]>1 then hint=hint..tr(" · кнопки ±"," · buttons ±")..spec[3] end
   fitLabel(c,g,m,y+61,hint,"medium",15,nil,w>h and x-2*m or kw)
   for i,title in ipairs({"1","2","3","4","5","6","7","8","9",tr("Стереть","Erase"),"0"}) do
     local col,row=(i-1)%3,floor((i-1)/3)
-    button(c,g,x+col*(cw+gap),keypadY+row*(bh+gap),cw,bh,title,i==10 and "eraseValue" or "value"..title,15)
+    local caption=title
+    if interval and title=="0" and (replaceDraft or draft=="" or draft=="0") then caption=manual end
+    button(c,g,x+col*(cw+gap),keypadY+row*(bh+gap),cw,bh,caption,i==10 and "eraseValue" or "value"..title,15)
   end
+  return numberValue()
+end
+local function drawNumber(c,g,w,h)
+  local m,gap=18,8
+  local valid=drawKeypad(c,g,w,h,h-74)
   if valid and valueParent=="home" then
     local half=floor((w-2*m-gap)/2)
     button(c,g,m,h-74,half,56,tr("Готово","Done"),"applyValue",15)
@@ -554,7 +570,7 @@ local function drawNumber(c,g,w,h)
 end
 
 local blockUi={tr=tr,fields=fields,modeFields=modeFields,modeName=modeName,mmss=mmss,rect=rect,
-  hit=hit,button=button,fitLabel=fitLabel,start=startButton,field=menuField,preset=presetValue,presetLabel=presetLabel}
+  hit=hit,button=button,fitLabel=fitLabel,start=startButton,field=menuField,keypad=drawKeypad,preset=presetValue,presetLabel=presetLabel}
 local function openBlockProgram(program)
   Blocks:open(program,repeatSource~=nil)
   page,editor,wodIndex="blocks",nil,nil
@@ -1243,17 +1259,23 @@ local function action(c,id,now)
     return
   end
   if stage=="setup" then
-    if page=="number" then
+    local interval=page=="blocks" and Blocks.view=="edit" and Blocks.isInterval(Blocks.draft.mode) and not Blocks.error
+    if page=="number" or interval then
       local digit=id:match("^value(%d)$")
       if digit then
-        if replaceDraft then draft="" end
+        if replaceDraft or interval and draft=="0" then draft="" end
         replaceDraft=false
         if #draft<#tostring(fields[editField][2]) then draft=draft..digit end
+        return
       elseif id=="eraseValue" then
         draft=draft:sub(1,-2); replaceDraft=false
-      elseif id=="applyValue" or id=="primary" then
-        local v,spec=tonumber(draft),fields[editField]
-        if v and v>=spec[1] and v<=spec[2] then
+        return
+      end
+    end
+    if page=="number" then
+      if id=="applyValue" or id=="primary" then
+        local v=numberValue()
+        if v then
           local values=editor or cfg
           values[editField]=v
           page,editField=valueParent,nil
@@ -1266,8 +1288,18 @@ local function action(c,id,now)
       Blocks:load(c,modeFields,fields); page,wodIndex,editor,repeatSource="blocks",nil,nil,nil
     elseif page=="blocks" and id=="primary" and Blocks.view=="plan" then
       if not Blocks.error and Blocks.valid(Blocks.program,modeFields,fields) then start(c,now,Blocks.program) end
-    elseif page=="blocks" and id:match("^block") then
+    elseif page=="blocks" and (id:match("^block") or interval and id=="primary") then
+      if interval and (id=="primary" or id=="blockSave" or id=="blockEarlier" or id=="blockLater") then
+        local seconds=numberValue()
+        if not seconds then return end
+        editor.blockSeconds=seconds>0 and seconds or nil
+        if id=="primary" then id="blockSave" end
+      end
+      local previous=Blocks.draft
       Blocks:action(id,c,blockUi,cfg); editor=Blocks.draft
+      if editor and editor~=previous and Blocks.isInterval(editor.mode) then
+        editField,draft,replaceDraft="blockSeconds",tostring(editor.blockSeconds or 0),true
+      end
     elseif id=="primary" and page=="repeatSetup" then start(c,now)
     elseif id=="primary" and page=="home" then
       wodIndex=cfg.homeWod>0 and cfg.homeWod or nil

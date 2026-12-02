@@ -199,13 +199,10 @@ function M:draw(ui,c,g,w,h)
     button(c,g,m,footer,width,54,tr("Удалить блок","Remove block"),"blockDeleteYes",15)
   else
     local mode=self.draft.mode
+    local existing=self.program[self.selected]
+    local valid=true
     if M.isInterval(mode) then
-      local seconds=self.draft.blockSeconds
-      local half=math.floor((width-gap)/2)
-      fit(c,g,m,86,tr("Длительность","Duration"),"medium",15,nil,width)
-      button(c,g,m,126,half,64,tr("Вручную","Manual"),"blockManual",15,not seconds)
-      button(c,g,m+half+gap,126,half,64,tr("По таймеру","Timed"),"fieldblockSeconds",15,seconds~=nil,
-        seconds and ui.mmss(seconds))
+      valid=ui.keypad(c,g,w,h,existing and footer-56 or footer)
     else
       local slotW=math.floor((width-2*gap)/3)
       for i=1,3 do
@@ -214,7 +211,6 @@ function M:draw(ui,c,g,w,h)
       end
     end
     local top=140
-    local existing=self.program[self.selected]
     local keys=ui.modeFields[mode]
     if keys then
       local step=math.min(80,math.floor((footer-(existing and 60 or 4)-top)/#keys))
@@ -222,19 +218,18 @@ function M:draw(ui,c,g,w,h)
     end
     if existing then
       local third=math.floor((width-2*gap)/3)
-      if self.selected>1 then button(c,g,m,footer-56,third,48,tr("Раньше","Earlier"),"blockEarlier",15) end
-      if self.selected<#self.program then button(c,g,m+third+gap,footer-56,third,48,tr("Позже","Later"),"blockLater",15) end
+      if valid and self.selected>1 then button(c,g,m,footer-56,third,48,tr("Раньше","Earlier"),"blockEarlier",15) end
+      if valid and self.selected<#self.program then button(c,g,m+third+gap,footer-56,third,48,tr("Позже","Later"),"blockLater",15) end
       button(c,g,w-m-third,footer-56,third,48,tr("Удалить","Remove"),"blockDelete",15)
     end
-    button(c,g,m,footer,width,54,tr("Сохранить блок","Save block"),"blockSave",15,true)
+    if valid then button(c,g,m,footer,width,54,tr("Сохранить блок","Save block"),"blockSave",15,true)
+    else fit(c,g,m,footer+10,tr("Введите значение из диапазона","Enter a value in range"),"medium",15,nil,width) end
   end
 end
 
 function M:action(id,c,ui,cfg)
   if id=="blockAdd" and #self.program<limit then
     self.view,self.selected="pick",#self.program+1
-  elseif id=="blockManual" and self.draft and M.isInterval(self.draft.mode) then
-    self.draft.blockSeconds=nil
   elseif id=="blockPrev" or id=="blockNext" then
     local current=math.ceil(self.selected/perPage)
     self.selected=(current+(id=="blockNext" and 1 or -1)-1)*perPage+1

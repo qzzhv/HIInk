@@ -90,14 +90,15 @@ def capture(state_dir, language):
 
         plan = launch("block-plan")
         plan.tap_text("Блоки")
-        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", "По таймеру", "90"),
+        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", None, "90"),
                                ("AMRAP", "10 мин", "8")):
             plan.tap_text("+ Блок")
             plan.tap_text(mode)
             if old:
                 plan.tap_text(old)
-                for digit in new:
-                    plan.tap_text(digit)
+            for digit in new:
+                plan.tap_text(digit)
+            if old:
                 plan.tap_text("Готово")
             plan.tap_text("Сохранить блок")
         expected = ("Всего 15:30", "1 · EMOM", "06:00", "2 · Отдых", "01:30", "3 · AMRAP", "08:00")
