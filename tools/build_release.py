@@ -1,5 +1,6 @@
 """Build and verify the installable XTApp from this checkout."""
 import argparse
+import copy
 import hashlib
 import json
 import runpy
@@ -15,6 +16,20 @@ ROOT = Path(__file__).resolve().parents[1]
 def stage_app(app, packer, manifest):
     shutil.copytree(ROOT / "app", app)
     shutil.copyfile(ROOT / "LICENSE", app / "data/LICENSE.txt")
+    # Studio MCP syncs JSON in data/. The pinned device packer needs layout names at the root.
+    manifest = copy.deepcopy(manifest)
+    moved = set()
+    for widget in manifest.get("widgets", []):
+        for size, name in widget["layouts"].items():
+            path = Path(name)
+            if path.parent == Path("data"):
+                if path not in moved:
+                    target = app / path.name
+                    if target.exists():
+                        raise ValueError(f"widget layout conflicts with {path.name} in package root")
+                    (app / path).rename(target)
+                    moved.add(path)
+                widget["layouts"][size] = path.name
     # xtpack normalizes text and generates banks.tsv. Declare what actually ships.
     upstream = runpy.run_path(str(packer))
     data_files = upstream["collect_data_files"](app)
@@ -71,7 +86,10 @@ def verify_package(package, packer, app, manifest, icons):
     if actual != expected:
         raise ValueError(f"code section is {actual} bytes, expected {expected} for {len(scripts)} scripts")
     # XTDT v1 uses a 16-byte header and an 80-byte entry per data file.
-    expected_data = 16 + sum(80 + entry["max_bytes"] for entry in manifest["data_files"])
+    layout_names = {name for widget in manifest.get("widgets", [])
+                    for name in widget["layouts"].values()}
+    expected_data = (16 + sum(80 + entry["max_bytes"] for entry in manifest["data_files"])
+                     + sum(80 + (app / name).stat().st_size for name in layout_names))
     if sections["data"][1] != expected_data:
         raise ValueError("data section length differs from the declared file sizes")
     offset, length = sections["icons"]

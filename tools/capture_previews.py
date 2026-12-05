@@ -44,7 +44,7 @@ def capture(state_dir, language):
 
     def launch(scene):
         emu = Emu(ROOT / "app", state_dir=state_dir / language / scene,
-                  firmware_api=(2, 18), start_time="2026-01-01T09:00:00", net="replay")
+                  firmware_api=(2, 33), start_time="2026-01-01T09:00:00", net="replay")
         if ru:
             emu.tap_text("Settings")
             emu.tap_text("Русский")
@@ -82,10 +82,58 @@ def capture(state_dir, language):
         grid("display-and-menus.png", [[work, rest], [home, settings_screen]])
         clock = launch("amrap-landscape")
         clock.tap_text(start)
-        clock.advance(207_000)
-        for _ in range(3):
+        clock.advance(10_000)
+        for seconds in (43, 80, 75):
+            clock.advance(seconds * 1000)
             clock.tap(390, 170)
         shot(clock).save(DESIGN / "workout.png")
+
+        plan = launch("block-plan")
+        plan.tap_text("Блоки")
+        for mode, old, new in (("EMOM", "10", "6"), ("Отдых", None, "90"),
+                               ("AMRAP", "10 мин", "8")):
+            plan.tap_text("+ Блок")
+            plan.tap_text(mode)
+            if old:
+                plan.tap_text(old)
+            for digit in new:
+                plan.tap_text(digit)
+            if old:
+                plan.tap_text("Готово")
+            plan.tap_text("Сохранить блок")
+        expected = ("Всего 15:30", "1 · EMOM", "06:00", "2 · Отдых", "01:30", "3 · AMRAP", "08:00")
+        assert all(plan.has_text(text) for text in expected)
+        shot(plan).save(DESIGN / "block-plan.png")
+
+        manual = launch("manual-blocks")
+        manual.tap_text("Блоки")
+        for mode in ("Работа", "Отдых"):
+            manual.tap_text("+ Блок")
+            manual.tap_text(mode)
+            if mode=="Отдых":
+                interval_editor=shot(manual)
+            manual.tap_text("Сохранить блок")
+        manual.tap_text(start)
+        manual.advance(57_000)
+        manual.tap_text("Следующий блок")
+        manual.advance(23_000)
+        assert manual.has_text("Завершить план") and manual.has_text("2/2 · Отдых")
+        shot(manual).save(DESIGN / "manual-rest.png")
+        manual.tap_text("Завершить план")
+        assert manual.has_text("Блоков завершено: 2/2")
+
+        ordinary = launch("history-repeat")
+        ordinary.tap_text("На время")
+        ordinary.tap_text(start)
+        ordinary.advance(57_000)
+        ordinary.tap_text("Финиш")
+        ordinary.tap_text("Настройки")
+        ordinary.tap_text(back)
+        ordinary.tap_text("История")
+        assert ordinary.has_text("За 7 дней") and ordinary.has_text("Повторить")
+        grid("interval-and-history.png", [[interval_editor, shot(ordinary)]])
+        ordinary.tap_text("Повторить")
+        assert ordinary.has_text("Лимит времени") and ordinary.has_text("Старт")
 
     emu = launch("portrait")
     emu.tap_text(settings)
@@ -99,7 +147,8 @@ def capture(state_dir, language):
     for _ in range(2):
         emu.tap(240, 300)
         frames.append(shot(emu))
-    emu.tap_text("-1")
+    undo = word("Undo lap", "Отменить круг")
+    emu.tap_text(undo if emu.has_text(undo) else word("Undo", "Отменить"))
     frames.append(shot(emu))
     emu.tap_text(word("PAUSE", "ПАУЗА"))
     frames.append(shot(emu))

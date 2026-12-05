@@ -1,9 +1,15 @@
 {
   "app_id": "roundclock",
   "display_name": "HIInk",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "description": "HIIT & WOD Timer for Xteink X4 Pro. Six timers, twelve workouts, saved presets, round tracking and RU/EN controls.",
   "entry": "index.lua",
-  "api": "2.18",
+  "api": "2.33",
+  "lockscreen": { "entry": "lock.lua", "interval_sec": 3600 },
+  "widgets": [
+    { "id": "history", "name": "HIInk workouts",
+      "names": { "en": "HIInk workouts", "ru": "Тренировки HIInk" },
+      "layouts": { "1x1": "data/history_1x1.json" } }
+  ],
   "permissions": []
 }

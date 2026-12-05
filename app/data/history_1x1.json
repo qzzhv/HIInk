@@ -1,0 +1,7 @@
+{
+  "nodes": [
+    { "type": "text", "x": 20, "y": 20, "w": 172, "h": 32, "style": "label", "field": "unit" },
+    { "type": "number", "x": 20, "y": 56, "w": 172, "h": 88, "style": "number_large", "field": "count" },
+    { "type": "text", "x": 20, "y": 154, "w": 172, "h": 36, "style": "label", "field": "period" }
+  ]
+}
